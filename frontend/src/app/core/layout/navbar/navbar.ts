@@ -7,6 +7,7 @@ import { LanguageService } from '../../i18n/language.service';
 import { DemoAccount, DemoAuthService } from '../../auth/demo-auth.service';
 import { DemoModalService } from '../../ui/demo-modal.service';
 import { DemoStore } from '../../data/demo-store';
+import { SessionService } from '../../auth/session.service';
 
 @Component({
   selector: 'nr-navbar',
@@ -18,6 +19,7 @@ import { DemoStore } from '../../data/demo-store';
 export class Navbar {
   readonly languageService = inject(LanguageService);
   readonly auth = inject(DemoAuthService);
+  readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly modal = inject(DemoModalService);
   readonly store = inject(DemoStore);

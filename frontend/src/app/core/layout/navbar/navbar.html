@@ -62,7 +62,11 @@
           }
         </div>
       } @else {
-        <a class="btn btn-primary navbar__login" routerLink="/login">{{ 'nav.loginShort' | transloco }}</a>
+        @if (session.user(); as user) {
+          <button class="btn btn-primary navbar__login" type="button" (click)="session.logout()">{{ user.displayName }} · Logout</button>
+        } @else {
+          <a class="btn btn-primary navbar__login" routerLink="/login">{{ 'nav.loginShort' | transloco }}</a>
+        }
       }
       <button class="navbar__menu-toggle" type="button" (click)="toggleMobileMenu()" [attr.aria-expanded]="mobileMenuOpen()" aria-label="Toggle navigation menu">
         <span></span><span></span><span></span>
