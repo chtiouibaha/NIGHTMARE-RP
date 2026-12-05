@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { Home } from './features/home/home';
 import { PortalPage } from './features/portal/portal-page';
 import { authenticatedRouteGuard, staffRouteGuard } from './core/auth/staff-route.guard';
+import { Players } from './features/players/players';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -37,5 +38,6 @@ export const routes: Routes = [
   { path: 'admin/fivem', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'fivem' } },
   { path: 'admin/analytics', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'analytics' } },
   { path: 'admin/integrations', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'integrations' } },
+  { path: 'staff/players', component: Players },
   { path: '**', redirectTo: '' }
 ];
