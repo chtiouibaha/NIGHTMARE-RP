@@ -6,6 +6,7 @@ import { connectDatabase } from "./config/database.js";
 import { seedSystemRoles } from "./services/role-seed.service.js";
 import { seedPermissions } from "./services/permission-seed.service.js";
 import authRoutes from "./routes/auth.routes.js";
+import playerRoutes from "./routes/player.routes.js";
 
 dotenv.config();
 
@@ -24,6 +25,8 @@ app.use(
 app.use(express.json());
 
 app.use("/api/auth", authRoutes);
+
+app.use("/api/players", playerRoutes);
 
 app.get("/", (_req, res) => {
   res.json({
