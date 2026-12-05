@@ -1,0 +1,864 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoOrder, DemoOrderStatus, DemoPayment, DemoPaymentMethod, DemoPaymentOutcome, DemoPlayer, DemoProduct, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
+import { LanguageService } from '../../core/i18n/language.service';
+import { AdminPageKey, DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
+import { DemoModalService } from '../../core/ui/demo-modal.service';
+import { DemoDiscordService } from '../../core/integrations/demo-discord.service';
+import { DemoFiveMOnlinePlayer, DemoFiveMResource, DemoFiveMService, DemoFiveMServerEvent, DemoFiveMResourceState } from '../../core/data/demo-fivem.service';
+import { AnalyticsRangeKey, DemoAnalyticsService } from '../../core/data/demo-analytics.service';
+
+type PageKey =
+  | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
+  | 'whitelist' | 'shop' | 'product' | 'cart' | 'checkout' | 'payment' | 'settings' | 'notifications' | 'hub'
+  | 'admin' | 'players' | 'applications' | 'bans' | 'roles' | 'shop-admin'
+  | 'vehicles' | 'businesses' | 'houses' | 'orders' | 'announcements'
+  | 'audit' | 'tickets' | 'integrations' | 'fivem' | 'analytics';
+
+interface DemoRow { id: string; cells: string[]; status: string; }
+type PlayerSortKey = 'name' | 'registeredAt' | 'lastActivity';
+type AuditSortKey = 'timestamp' | 'actionType' | 'actorName';
+type TicketSortKey = 'createdAt' | 'updatedAt';
+
+export function filterDemoFiveMPlayers(players: DemoFiveMOnlinePlayer[], query: string, status: 'all' | DemoFiveMOnlinePlayer['status']): DemoFiveMOnlinePlayer[] {
+  const normalized = query.trim().toLowerCase();
+  return players.filter(player => (!normalized || `${player.id} ${player.name} ${player.characterName ?? ''} ${player.discord ?? ''}`.toLowerCase().includes(normalized)) && (status === 'all' || player.status === status));
+}
+
+export function filterDemoFiveMResources(resources: DemoFiveMResource[], query: string, state: 'all' | DemoFiveMResourceState): DemoFiveMResource[] {
+  const normalized = query.trim().toLowerCase();
+  return resources.filter(resource => (!normalized || `${resource.name} ${resource.category}`.toLowerCase().includes(normalized)) && (state === 'all' || resource.state === state));
+}
+
+export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 'all' | DemoTicketStatus, category: 'all' | DemoTicketCategory, priority: 'all' | DemoTicketPriority, assigned: string, sort: { key: TicketSortKey; direction: 'asc' | 'desc' }): DemoTicket[] {
+  const normalized = query.trim().toLowerCase();
+  return tickets.filter(ticket => (!normalized || `${ticket.id} ${ticket.reference} ${ticket.subject} ${ticket.description} ${ticket.creatorDisplayName}`.toLowerCase().includes(normalized)) && (status === 'all' || ticket.status === status) && (category === 'all' || ticket.category === category) && (priority === 'all' || ticket.priority === priority) && (assigned === 'all' || (ticket.assignedStaffId ?? '') === assigned)).sort((left, right) => {
+    const result = left[sort.key].localeCompare(right[sort.key]);
+    return sort.direction === 'asc' ? result : -result;
+  });
+}
+
+export interface PlayerHistoryEntry {
+  id: string;
+  eventType: string;
+  description: string;
+  timestamp: string;
+  staffMember?: string;
+  outcome?: string;
+}
+
+export function aggregatePlayerHistory(player: DemoPlayer, applications: DemoApplication[], bans: DemoBan[], unbanRequests: DemoUnbanRequest[], auditEvents: DemoAuditEvent[]): PlayerHistoryEntry[] {
+  const entries: PlayerHistoryEntry[] = [];
+  const playerApplications = applications.filter(application => application.playerId === player.id);
+  const playerBans = bans.filter(ban => ban.playerId === player.id);
+  const playerUnbanRequests = unbanRequests.filter(request => request.playerId === player.id);
+  const relatedAuditEvents = auditEvents.filter(event => event.targetType === 'Player' && event.targetId === player.id
+    || event.targetType === 'Application' && playerApplications.some(application => application.id === event.targetId)
+    || event.targetType === 'Ban' && playerBans.some(ban => ban.id === event.targetId)
+    || event.targetType === 'UnbanRequest' && playerUnbanRequests.some(request => request.id === event.targetId));
+
+  for (const application of playerApplications) {
+    entries.push({ id: `${application.id}-submitted`, eventType: 'Whitelist application', description: `Application submitted by ${application.applicantName}`, timestamp: application.applicationDate, outcome: application.status });
+    if (application.status !== 'Pending') entries.push({ id: `${application.id}-reviewed`, eventType: 'Whitelist review', description: `${application.decision || application.status} whitelist application`, timestamp: application.reviewDate, staffMember: application.reviewer, outcome: application.status });
+  }
+  for (const ban of playerBans) entries.push({ id: ban.id, eventType: 'Ban', description: ban.reason, timestamp: ban.startDate, staffMember: ban.staffMember, outcome: `${ban.type} · ${ban.status}` });
+  for (const request of playerUnbanRequests) {
+    entries.push({ id: `${request.id}-submitted`, eventType: 'Unban request', description: request.reason, timestamp: request.submissionDate, outcome: request.status });
+    if (request.status !== 'Pending') entries.push({ id: `${request.id}-reviewed`, eventType: 'Unban decision', description: request.decisionNotes || `${request.status} unban request`, timestamp: request.reviewDate, staffMember: request.reviewer, outcome: request.status });
+  }
+  for (const event of relatedAuditEvents) {
+    const duplicateReview = (event.targetType === 'Application' && event.actionType.startsWith('Whitelist ')) || (event.targetType === 'UnbanRequest' && event.actionType.startsWith('Unban '));
+    if (!duplicateReview) entries.push({ id: event.id, eventType: event.actionType, description: event.description, timestamp: event.timestamp, staffMember: `${event.actorName} · ${event.actorRole}`, outcome: event.status });
+  }
+  if (!playerApplications.length) player.whitelistHistory.forEach((entry, index) => entries.push({ id: `${player.id}-whitelist-${index}`, eventType: 'Whitelist history', description: entry, timestamp: 'Unavailable' }));
+  if (!playerBans.length && !playerUnbanRequests.length) player.moderationHistory.filter(entry => entry !== 'No moderation records').forEach((entry, index) => entries.push({ id: `${player.id}-moderation-${index}`, eventType: 'Moderation history', description: entry, timestamp: 'Unavailable' }));
+  return entries.sort((left, right) => (Date.parse(right.timestamp) || 0) - (Date.parse(left.timestamp) || 0));
+}
+
+export function filterAuditEvents(events: DemoAuditEvent[], query: string, action: string, role: string, date: string, sort: { key: AuditSortKey; direction: 'asc' | 'desc' }): DemoAuditEvent[] {
+  const normalized = query.trim().toLowerCase();
+  return events.filter(event => (!normalized || `${event.actorName} ${event.targetType} ${event.targetId} ${event.description} ${event.actionType}`.toLowerCase().includes(normalized)) && (action === 'all' || event.actionType === action) && (role === 'all' || event.actorRole === role) && (!date || event.timestamp.startsWith(date))).sort((left, right) => {
+    const result = left[sort.key].localeCompare(right[sort.key]);
+    return sort.direction === 'asc' ? result : -result;
+  });
+}
+
+export function filterDemoPlayers(
+  players: DemoPlayer[],
+  query: string,
+  whitelist: 'all' | PlayerWhitelistStatus,
+  status: 'all' | PlayerAccountStatus,
+  role: string,
+  sort: { key: PlayerSortKey; direction: 'asc' | 'desc' }
+): DemoPlayer[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  return players
+    .filter(player => (!normalizedQuery || `${player.name} ${player.discord}`.toLowerCase().includes(normalizedQuery))
+      && (whitelist === 'all' || player.whitelistStatus === whitelist)
+      && (status === 'all' || player.accountStatus === status)
+      && (role === 'all' || player.role === role))
+    .sort((left, right) => {
+      const comparison = left[sort.key].localeCompare(right[sort.key]);
+      return sort.direction === 'asc' ? comparison : -comparison;
+    });
+}
+
+@Component({
+  selector: 'nr-portal-page',
+  standalone: true,
+  imports: [CommonModule, RouterLink, ReactiveFormsModule],
+  templateUrl: './portal-page.html',
+  styleUrl: './portal-page.scss'
+})
+export class PortalPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly fb = inject(FormBuilder);
+  readonly store = inject(DemoStore);
+  readonly language = inject(LanguageService);
+  readonly auth = inject(DemoAuthService);
+  readonly discord = inject(DemoDiscordService);
+  readonly fivem = inject(DemoFiveMService);
+  readonly analytics = inject(DemoAnalyticsService);
+  private readonly modal = inject(DemoModalService);
+
+  readonly page = signal<PageKey>((this.route.snapshot.data['page'] as PageKey) || 'concept');
+  readonly slug = signal(this.route.snapshot.paramMap.get('slug') || '');
+  readonly activeRule = signal(0);
+  readonly searchTerm = signal('');
+  readonly playerSearch = signal('');
+  readonly playerWhitelistFilter = signal<'all' | PlayerWhitelistStatus>('all');
+  readonly playerStatusFilter = signal<'all' | PlayerAccountStatus>('all');
+  readonly playerRoleFilter = signal('all');
+  readonly playerSort = signal<{ key: PlayerSortKey; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' });
+  readonly playerPage = signal(1);
+  readonly playerPageSize = 5;
+  readonly playerLoading = signal(false);
+  readonly selectedPlayer = signal<DemoPlayer | null>(null);
+  readonly playerEditMode = signal(false);
+  readonly playerEditError = signal('');
+  readonly applicationSearch = signal('');
+  readonly applicationStatusFilter = signal<'all' | DemoApplication['status']>('all');
+  readonly selectedApplication = signal<DemoApplication | null>(null);
+  readonly applicationReviewReason = signal('');
+  readonly banSearch = signal('');
+  readonly banTypeFilter = signal<'all' | DemoBan['type']>('all');
+  readonly banStatusFilter = signal<'all' | DemoBan['status']>('all');
+  readonly banSort = signal<{ key: 'playerName' | 'startDate' | 'expiryDate'; direction: 'asc' | 'desc' }>({ key: 'startDate', direction: 'desc' });
+  readonly unbanSearch = signal('');
+  readonly unbanStatusFilter = signal<'all' | 'Pending' | 'Approved' | 'Rejected'>('all');
+  readonly selectedUnbanRequest = signal<DemoUnbanRequest | null>(null);
+  readonly banReviewReason = signal('');
+  readonly submitting = signal(false);
+  readonly authState = signal<'idle' | 'loading' | 'error' | 'denied' | 'unverified'>('idle');
+  readonly auditSearch = signal('');
+  readonly auditActionFilter = signal('all');
+  readonly auditRoleFilter = signal('all');
+  readonly auditDateFilter = signal('');
+  readonly auditSort = signal<{ key: AuditSortKey; direction: 'asc' | 'desc' }>({ key: 'timestamp', direction: 'desc' });
+  readonly auditPage = signal(1);
+  readonly auditPageSize = 8;
+  readonly selectedAuditEvent = signal<DemoAuditEvent | null>(null);
+  readonly ticketMode = signal<'player' | 'staff'>('player');
+  readonly ticketSearch = signal('');
+  readonly ticketStatusFilter = signal<'all' | DemoTicketStatus>('all');
+  readonly ticketCategoryFilter = signal<'all' | DemoTicketCategory>('all');
+  readonly ticketPriorityFilter = signal<'all' | DemoTicketPriority>('all');
+  readonly ticketAssignedFilter = signal('all');
+  readonly ticketSort = signal<{ key: TicketSortKey; direction: 'asc' | 'desc' }>({ key: 'updatedAt', direction: 'desc' });
+  readonly ticketPage = signal(1);
+  readonly ticketPageSize = 8;
+  readonly selectedTicket = signal<DemoTicket | null>(null);
+  readonly ticketComposerOpen = signal(false);
+  readonly ticketReply = signal('');
+  readonly ticketAssignee = signal('');
+  readonly ticketForm = this.fb.group({ subject: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]], category: ['General Support' as DemoTicketCategory, Validators.required], priority: ['Normal' as DemoTicketPriority, Validators.required], description: ['', [Validators.required, Validators.minLength(20), Validators.maxLength(4000)]] });
+  readonly discordAccountStatus = computed(() => this.discord.accountStatus(this.auth.currentAccount()));
+  readonly orderSearch = signal('');
+  readonly orderStatusFilter = signal<'all' | DemoOrderStatus>('all');
+  readonly orderPaymentFilter = signal<'all' | DemoOrder['paymentStatus']>('all');
+  readonly orderSort = signal<'date' | 'total'>('date');
+  readonly selectedOrder = signal<DemoOrder | null>(null);
+  readonly checkoutOrder = signal<DemoOrder | null>(null);
+  readonly selectedPaymentMethod = signal<DemoPaymentMethod>('card-demo');
+  readonly selectedPayment = signal<DemoPayment | null>(null);
+  readonly fivemPlayerSearch = signal('');
+  readonly fivemPlayerStatus = signal<'all' | DemoFiveMOnlinePlayer['status']>('all');
+  readonly fivemResourceSearch = signal('');
+  readonly fivemResourceState = signal<'all' | DemoFiveMResourceState>('all');
+  readonly fivemEventSearch = signal('');
+  readonly fivemPlayerPage = signal(1);
+  readonly fivemPlayerPageSize = 5;
+  readonly analyticsRange = signal<AnalyticsRangeKey>('all');
+  readonly permissionModules = PERMISSION_MODULES;
+  readonly permissionActions = PERMISSION_ACTIONS;
+  readonly selectedRole = signal<DemoRole | null>(null);
+  readonly roleDraft = signal<Partial<Record<PermissionModule, PermissionAction[]>> | null>(null);
+  readonly roleOrder: DemoRole[] = ['Owner', 'Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
+
+  readonly whitelistForm = this.fb.group({
+    characterName: ['', [Validators.required, Validators.minLength(3)]],
+    age: [null as number | null, [Validators.required, Validators.min(18), Validators.max(99)]],
+    discord: ['', [Validators.required, Validators.minLength(2)]],
+    experience: ['', [Validators.required, Validators.minLength(30)]],
+    scenario: ['', [Validators.required, Validators.minLength(50)]],
+    agree: [false, Validators.requiredTrue]
+  });
+
+  readonly checkoutForm = this.fb.group({
+    fullName: ['', [Validators.required, Validators.minLength(3)]],
+    email: ['', [Validators.required, Validators.email]],
+    discord: ['', Validators.required]
+  });
+
+  readonly settingsForm = this.fb.group({
+    displayName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(40)]],
+    language: ['en' as 'en' | 'ar', Validators.required],
+    density: ['comfortable' as 'comfortable' | 'compact', Validators.required],
+    ticketUpdates: [true], ticketReplies: [true], orderUpdates: [true], paymentUpdates: [true], accountNotifications: [true], discordDemoNotifications: [true]
+  });
+  readonly settingsSaved = signal(false);
+
+  readonly product = computed(() =>
+    this.store.products.find(item => item.id === this.slug() || item.id === this.slug().toLowerCase()) ?? this.store.products[0]
+  );
+
+  readonly canManageNews = computed(() => this.auth.canManageNews());
+  readonly canManageShop = computed(() => this.auth.canManageShop());
+  readonly canManageApplications = computed(() => this.auth.canManageApplications());
+  readonly canManageBans = computed(() => this.auth.canManageBans());
+  readonly canManagePlayers = computed(() => this.auth.canManagePlayers());
+  readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
+  readonly canViewStaffOrders = computed(() => this.page() === 'orders' && this.auth.canViewStaffOrders());
+  readonly visibleOrders = computed(() => this.store.getVisibleOrders());
+  readonly myOrders = computed(() => { const account = this.auth.currentAccount(); return account ? this.store.orders().filter(order => order.customerPlayerId === account.id) : []; });
+  readonly orderNotifications = computed(() => this.store.getVisibleNotifications().filter(notification => !!notification.orderId));
+  readonly myPayments = computed(() => { const account = this.auth.currentAccount(); return account ? this.store.getVisiblePayments(account).filter(payment => payment.customerPlayerId === account.id) : []; });
+  readonly filteredOrders = computed(() => {
+    const query = this.orderSearch().trim().toLowerCase();
+    const status = this.orderStatusFilter();
+    const payment = this.orderPaymentFilter();
+    return this.visibleOrders().filter(order => (!query || `${order.reference} ${order.customerDisplayName} ${order.id}`.toLowerCase().includes(query)) && (status === 'all' || order.status === status) && (payment === 'all' || order.paymentStatus === payment)).sort((left, right) => this.orderSort() === 'total' ? right.total - left.total : right.createdAt.localeCompare(left.createdAt));
+  });
+  readonly selectedNews = signal<DemoNewsArticle | null>(null);
+  readonly newsEditorMode = signal<'create' | 'edit'>('create');
+  readonly newsPreview = signal(false);
+  readonly selectedAnnouncement = signal<DemoAnnouncement | null>(null);
+  readonly newsForm = this.fb.group({ title: ['', Validators.required], summary: ['', Validators.required], content: ['', Validators.required], category: ['Update', Validators.required], coverImage: [''], author: ['Nightmare Owner', Validators.required], publicationDate: ['2026-12-03', Validators.required], status: ['Draft', Validators.required] });
+  readonly announcementForm = this.fb.group({ title: ['', Validators.required], message: ['', Validators.required], active: [true], startDate: [''], endDate: [''], showOnHome: [true], dismissible: [true] });
+  readonly playerForm = this.fb.group({ name: ['', [Validators.required, Validators.minLength(2)]], characterName: [''], accountStatus: ['Active' as PlayerAccountStatus, Validators.required] });
+
+  readonly playerRoles = computed(() => [...new Set(this.store.players().map(player => player.role))]);
+  readonly filteredPlayers = computed(() => {
+    return filterDemoPlayers(this.store.players(), this.playerSearch(), this.playerWhitelistFilter(), this.playerStatusFilter(), this.playerRoleFilter(), this.playerSort());
+  });
+  readonly pagedPlayers = computed(() => {
+    const start = (this.playerPage() - 1) * this.playerPageSize;
+    return this.filteredPlayers().slice(start, start + this.playerPageSize);
+  });
+  readonly playerPageCount = computed(() => Math.max(1, Math.ceil(this.filteredPlayers().length / this.playerPageSize)));
+  readonly filteredApplications = computed(() => {
+    const query = this.applicationSearch().trim().toLowerCase();
+    const status = this.applicationStatusFilter();
+    return this.store.applications().filter(application =>
+      (!query || `${application.applicantName} ${application.discord} ${application.id}`.toLowerCase().includes(query))
+      && (status === 'all' || application.status === status)
+    );
+  });
+  readonly filteredBans = computed(() => {
+    const query = this.banSearch().trim().toLowerCase();
+    const type = this.banTypeFilter();
+    const status = this.banStatusFilter();
+    const sort = this.banSort();
+    return this.store.bans().filter(ban => (!query || `${ban.playerName} ${ban.discord} ${ban.reason} ${ban.id}`.toLowerCase().includes(query)) && (type === 'all' || ban.type === type) && (status === 'all' || ban.status === status)).sort((left, right) => {
+      const result = left[sort.key].localeCompare(right[sort.key]);
+      return sort.direction === 'asc' ? result : -result;
+    });
+  });
+  readonly filteredUnbanRequests = computed(() => {
+    const query = this.unbanSearch().trim().toLowerCase();
+    const status = this.unbanStatusFilter();
+    return this.store.unbanRequests().filter(request => (!query || `${request.applicant} ${request.reason} ${request.id}`.toLowerCase().includes(query)) && (status === 'all' || request.status === status));
+  });
+  readonly publishedNews = computed(() => this.store.getPublishedNews());
+  readonly filteredAuditEvents = computed(() => filterAuditEvents(this.store.getVisibleAuditEvents(), this.auditSearch(), this.auditActionFilter(), this.auditRoleFilter(), this.auditDateFilter(), this.auditSort()));
+  readonly pagedAuditEvents = computed(() => { const start = (this.auditPage() - 1) * this.auditPageSize; return this.filteredAuditEvents().slice(start, start + this.auditPageSize); });
+  readonly auditPageCount = computed(() => Math.max(1, Math.ceil(this.filteredAuditEvents().length / this.auditPageSize)));
+  readonly auditActionTypes = computed(() => [...new Set(this.store.getVisibleAuditEvents().map(event => event.actionType))]);
+  readonly auditRoles = computed(() => [...new Set(this.store.getVisibleAuditEvents().map(event => event.actorRole))]);
+  readonly filteredTickets = computed(() => filterDemoTickets(this.store.getVisibleTickets(), this.ticketSearch(), this.ticketStatusFilter(), this.ticketCategoryFilter(), this.ticketPriorityFilter(), this.ticketAssignedFilter(), this.ticketSort()));
+  readonly canViewFiveM = computed(() => this.fivem.canView());
+  readonly filteredFiveMPlayers = computed(() => filterDemoFiveMPlayers(this.canViewFiveM() ? this.fivem.onlinePlayers : [], this.fivemPlayerSearch(), this.fivemPlayerStatus()));
+  readonly pagedFiveMPlayers = computed(() => this.filteredFiveMPlayers().slice((this.fivemPlayerPage() - 1) * this.fivemPlayerPageSize, this.fivemPlayerPage() * this.fivemPlayerPageSize));
+  readonly fivemPlayerPageCount = computed(() => Math.max(1, Math.ceil(this.filteredFiveMPlayers().length / this.fivemPlayerPageSize)));
+  readonly filteredFiveMResources = computed(() => filterDemoFiveMResources(this.canViewFiveM() ? this.fivem.resources : [], this.fivemResourceSearch(), this.fivemResourceState()));
+  readonly filteredFiveMEvents = computed(() => { const query = this.fivemEventSearch().trim().toLowerCase(); return (this.canViewFiveM() ? this.fivem.events : []).filter(event => !query || `${event.type} ${event.description} ${event.id}`.toLowerCase().includes(query)); });
+  readonly analyticsReport = computed(() => this.analytics.buildReport(this.analytics.getRange(this.analyticsRange())));
+  readonly canViewAnalytics = computed(() => this.analytics.canView());
+  readonly pagedTickets = computed(() => { const start = (this.ticketPage() - 1) * this.ticketPageSize; return this.filteredTickets().slice(start, start + this.ticketPageSize); });
+  readonly ticketPageCount = computed(() => Math.max(1, Math.ceil(this.filteredTickets().length / this.ticketPageSize)));
+  readonly ticketStaffAccounts = computed(() => this.auth.accounts.filter(account => ['Owner', 'Admin', 'Supervisor', 'Moderator'].includes(account.role)));
+  readonly unreadNotificationCount = computed(() => this.store.getVisibleNotifications().filter(notification => !notification.read).length);
+  readonly notificationSearch = signal('');
+  readonly notificationReadFilter = signal<'all' | 'unread' | 'read'>('all');
+  readonly notificationCategoryFilter = signal<'all' | import('../../core/data/demo-store').DemoNotificationCategory>('all');
+  readonly notificationCategories = ['Account', 'Security', 'Whitelist', 'Applications', 'Bans', 'Support Tickets', 'Shop and Orders', 'Payments', 'Announcements', 'Server Status', 'System'] as const;
+  readonly filteredNotifications = computed(() => {
+    const query = this.notificationSearch().trim().toLowerCase();
+    const read = this.notificationReadFilter();
+    const category = this.notificationCategoryFilter();
+    return this.store.getVisibleNotifications().filter(notification => (!query || `${notification.title} ${notification.message}`.toLowerCase().includes(query)) && (read === 'all' || (read === 'unread' ? !notification.read : notification.read)) && (category === 'all' || (notification.category ?? 'System') === category));
+  });
+  ticketCount(status: DemoTicketStatus | 'all'): number { return status === 'all' ? this.store.getVisibleTickets().length : this.store.getVisibleTickets().filter(ticket => ticket.status === status).length; }
+
+  setNotificationSearch(value: string): void { this.notificationSearch.set(value); }
+  setNotificationReadFilter(value: 'all' | 'unread' | 'read'): void { this.notificationReadFilter.set(value); }
+  setNotificationCategoryFilter(value: 'all' | import('../../core/data/demo-store').DemoNotificationCategory): void { this.notificationCategoryFilter.set(value); }
+  markNotificationRead(id: string): void { this.store.markNotificationRead(id); }
+  markAllNotificationsRead(): void { this.store.markAllNotificationsRead(); }
+  deleteNotification(id: string): void { this.store.deleteNotification(id); }
+  confirmClearNotifications(): void { this.modal.open({ title: this.tr('Clear notifications', 'مسح الإشعارات'), message: this.tr('Remove all notifications for this demo account?', 'هل تريد حذف جميع إشعارات هذا الحساب التجريبي؟'), tone: 'warning', confirmLabel: this.tr('Clear all', 'مسح الكل'), onConfirm: () => this.store.clearNotifications() }); }
+
+  get isReadOnlyAdmin(): boolean {
+    return this.isAdmin && ((this.page() === 'announcements' && !this.canManageNews()) || (this.page() === 'shop-admin' && !this.canManageShop()));
+  }
+
+  readonly pageInfo = computed(() => {
+    const key = this.page();
+    const map: Record<PageKey, [string, string, string]> = {
+      concept: ['Server concept', 'Discover the city', 'A serious roleplay environment built around player-driven stories, meaningful choices and a living community.'],
+      rules: ['City rules', 'Respect the roleplay', 'A clear set of standards helps every citizen enjoy a fair and immersive experience.'],
+      activities: ['Activities', 'Find your place in the city', 'Explore opportunities, meet people and create stories worth remembering.'],
+      news: ['News & announcements', 'What is happening in NIGHTMARE', 'The latest community updates and server announcements.'],
+      'news-detail': ['Community update', 'Latest announcement', 'A preview article using sample content.'],
+      login: ['Welcome back', 'Connect your Discord account', 'Authentication is a frontend preview. Discord OAuth2 is not connected yet.'],
+      whitelist: ['Whitelist application', 'Become a citizen', 'Complete the application form. Your submission will be stored only in this local demo session.'],
+      shop: ['City store', 'Support the community', 'Browse demo products. No real purchases or payments are processed.'],
+      product: ['Product details', 'A closer look', 'Demo product information. Checkout is not connected to a payment provider.'],
+      cart: ['Shopping cart', 'Review your selection', 'Your cart is stored locally in this preview.'],
+      checkout: ['Checkout', 'Confirm your demo order', 'This is a sandbox-style interface preview. No payment will be collected.'],
+      settings: ['Account settings', 'Control your local preferences', 'Manage supported profile, appearance, language and notification preferences.'],
+      notifications: ['Notifications', 'Stay up to date', 'Review local account, support, order and payment notifications.'],
+      hub: ['Player hub', 'Your citizen dashboard', 'Sample account information shown for frontend evaluation only.'],
+      admin: ['Administration', 'Control center', 'Demo dashboard data. Administrative actions are not connected to a server.'],
+      players: ['Player management', 'Citizens directory', 'Review sample player records and their current statuses.'],
+      applications: ['Whitelist management', 'Review applications', 'Sample applications for demonstrating administrative workflows.'],
+      bans: ['Ban management', 'Moderation records', 'Sample moderation records. No FiveM enforcement is connected.'],
+      roles: ['Discord roles', 'Role configuration', 'Preview role mappings. Discord changes are not executed.'],
+      'shop-admin': ['Shop management', 'Manage the catalogue', 'Preview product management and availability controls.'],
+      vehicles: ['Vehicle management', 'City vehicle catalogue', 'Sample vehicle records for the administration interface.'],
+      businesses: ['Business management', 'Registered businesses', 'Sample businesses and ownership information.'],
+      houses: ['House management', 'Property directory', 'Sample property records for administration.'],
+      orders: ['Orders & payments', 'Commerce overview', 'Demo orders only. No payment provider is connected.'],
+      announcements: ['Announcements', 'Community communication', 'Preview how staff announcements will be managed.'],
+      audit: ['Audit logs', 'Administrative activity', 'Sample log events for the future audit system.'],
+      tickets: ['Support tickets', 'Help desk', 'Local player and staff support conversations.'],
+      fivem: ['FiveM server', 'Server management', 'Read-only demo telemetry for the NIGHTMARE RP FiveM server.'],
+      analytics: ['Admin analytics', 'Reports and insights', 'Aggregated insights calculated from available local demo records.'],
+      payment: ['Demo payment', 'Choose a safe local simulation', 'No real payment provider is connected.'],
+      integrations: ['Integration status', 'Connected services', 'All integrations are currently in preview mode and are not connected.']
+    };
+    return map[key];
+  });
+
+  readonly rows = computed<DemoRow[]>(() => {
+    const key = this.page();
+    const datasets: Partial<Record<PageKey, DemoRow[]>> = {
+      players: [
+        { id: 'NR-1042', cells: ['Alex Morgan', 'alexm#2041', 'Citizen', '24 Nov 2026'], status: 'Active' },
+        { id: 'NR-1043', cells: ['Sam Carter', 'samc#8812', 'New citizen', '23 Nov 2026'], status: 'Pending' },
+        { id: 'NR-1044', cells: ['Jordan Blake', 'jblake#1180', 'Citizen', '21 Nov 2026'], status: 'Active' }
+      ],
+      applications: [
+        { id: 'APP-2031', cells: ['Alex Morgan', 'alexm#2041', '24 Nov 2026'], status: 'Pending' },
+        { id: 'APP-2030', cells: ['Sam Carter', 'samc#8812', '23 Nov 2026'], status: 'Modification requested' },
+        { id: 'APP-2029', cells: ['Jordan Blake', 'jblake#1180', '22 Nov 2026'], status: 'Accepted' },
+        { id: 'APP-2028', cells: ['Taylor Reed', 'treed#5301', '21 Nov 2026'], status: 'Rejected' }
+      ],
+      bans: [
+        { id: 'BAN-0081', cells: ['DemoCitizen01', 'Fail RP', 'Staff review', '22 Nov 2026'], status: 'Active' },
+        { id: 'BAN-0080', cells: ['DemoCitizen02', 'Expired', 'Automatic', '18 Nov 2026'], status: 'Expired' }
+      ],
+      roles: [
+        { id: 'ROLE-01', cells: ['Verified', 'Member verification', 'Automatic'], status: 'Enabled' },
+        { id: 'ROLE-02', cells: ['Whitelist', 'Approved applicants', 'On approval'], status: 'Enabled' },
+        { id: 'ROLE-03', cells: ['Supporter', 'Store entitlement', 'Manual preview'], status: 'Disabled' }
+      ],
+      'shop-admin': this.store.products.map(p => ({ id: p.id, cells: [p.name, p.category, '$' + p.price.toFixed(2)], status: 'Published' })),
+      vehicles: [
+        { id: 'VEH-001', cells: ['Sultan RS', 'Sports', 'Premium showroom'], status: 'Available' },
+        { id: 'VEH-002', cells: ['Buffalo STX', 'Muscle', 'City dealership'], status: 'Available' },
+        { id: 'VEH-003', cells: ['Blista', 'Compact', 'Starter fleet'], status: 'Unavailable' }
+      ],
+      businesses: [
+        { id: 'BIZ-001', cells: ['Benny’s Workshop', 'Automotive', 'Alex Morgan'], status: 'Active' },
+        { id: 'BIZ-002', cells: ['Night Owl Café', 'Hospitality', 'Sam Carter'], status: 'Pending' }
+      ],
+      houses: [
+        { id: 'PROP-101', cells: ['Mirror Park 14', 'Apartment', 'NR-1042'], status: 'Owned' },
+        { id: 'PROP-102', cells: ['Vinewood Hills 02', 'Villa', 'Unassigned'], status: 'Available' }
+      ],
+      orders: [
+        { id: 'ORD-5021', cells: ['Alex Morgan', 'VIP Membership', '$14.99', '24 Nov 2026'], status: 'Demo paid' },
+        { id: 'ORD-5020', cells: ['Sam Carter', 'Custom Number Plate', '$4.99', '23 Nov 2026'], status: 'Pending' }
+      ],
+      announcements: this.store.newsArticles().map(article => ({ id: article.id, cells: [article.title, 'All citizens', article.date], status: 'Published' })),
+      audit: [
+        { id: 'LOG-801', cells: ['AdminDemo', 'Updated demo announcement', '24 Nov 2026 18:42'], status: 'Recorded' },
+        { id: 'LOG-800', cells: ['SupervisorDemo', 'Reviewed sample application', '24 Nov 2026 17:10'], status: 'Recorded' }
+      ]
+    };
+    const query = this.searchTerm().trim().toLowerCase();
+    return (datasets[key] ?? []).filter(row =>
+      !query || [row.id, ...row.cells, row.status].join(' ').toLowerCase().includes(query)
+    );
+  });
+
+  constructor() {
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings(); });
+    this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
+  }
+
+  loadSettings(): void {
+    const account = this.auth.currentAccount();
+    const preferences = account ? this.store.getUserPreferences(account.id) : null;
+    if (!account || !preferences) return;
+    this.settingsForm.reset({ displayName: account.name, language: preferences.language, density: preferences.density, ...preferences.notifications });
+    this.applyDensity(preferences.density);
+    this.settingsSaved.set(false);
+  }
+
+  applyDensity(density: 'comfortable' | 'compact'): void { document.documentElement.dataset['density'] = density; }
+
+  saveSettings(): void {
+    const account = this.auth.currentAccount();
+    this.settingsForm.markAllAsTouched();
+    if (!account || this.settingsForm.invalid) return;
+    const values = this.settingsForm.getRawValue();
+    this.modal.open({ title: this.tr('Save account settings', 'حفظ إعدادات الحساب'), message: this.tr('Apply these supported local preferences to your demo account?', 'هل تريد تطبيق هذه الإعدادات المحلية المدعومة على حسابك التجريبي؟'), tone: 'warning', confirmLabel: this.tr('Save settings', 'حفظ الإعدادات'), onConfirm: () => {
+      const previousName = account.name;
+      if (!this.store.updateUserPreferences({ language: values.language as 'en' | 'ar', density: values.density as 'comfortable' | 'compact', notifications: { ticketUpdates: !!values.ticketUpdates, ticketReplies: !!values.ticketReplies, orderUpdates: !!values.orderUpdates, paymentUpdates: !!values.paymentUpdates, accountNotifications: !!values.accountNotifications, discordDemoNotifications: !!values.discordDemoNotifications } }) || !this.auth.updateCurrentDisplayName(values.displayName ?? '')) return;
+      if (previousName !== this.auth.currentAccount()?.name) this.store.recordAudit({ actorName: this.auth.currentAccount()?.name ?? previousName, actorRole: account.role, actionType: 'Display name changed', targetType: 'Account', targetId: account.id, description: 'Updated the local display name', previousValues: { displayName: previousName }, newValues: { displayName: this.auth.currentAccount()?.name }, status: 'Success' });
+      this.language.setLanguage(values.language as 'en' | 'ar');
+      this.applyDensity(values.density as 'comfortable' | 'compact');
+      this.settingsSaved.set(true);
+      this.modal.open({ title: this.tr('Settings saved', 'تم حفظ الإعدادات'), message: this.tr('Your supported local settings were saved for this demo account.', 'تم حفظ إعداداتك المحلية المدعومة لهذا الحساب التجريبي.'), tone: 'success' });
+    } });
+  }
+
+  tr(en: string | number, ar: string | number): string {
+    return String(this.language.currentLanguage() === 'ar' ? ar : en);
+  }
+
+  setFiveMPlayerSearch(value: string): void { this.fivemPlayerSearch.set(value); this.fivemPlayerPage.set(1); }
+  setFiveMPlayerStatus(value: 'all' | DemoFiveMOnlinePlayer['status']): void { this.fivemPlayerStatus.set(value); this.fivemPlayerPage.set(1); }
+  setFiveMPlayerPage(value: number): void { this.fivemPlayerPage.set(Math.min(Math.max(1, value), this.fivemPlayerPageCount())); }
+  setFiveMResourceSearch(value: string): void { this.fivemResourceSearch.set(value); }
+  setFiveMResourceState(value: 'all' | DemoFiveMResourceState): void { this.fivemResourceState.set(value); }
+  setFiveMEventSearch(value: string): void { this.fivemEventSearch.set(value); }
+  fiveMControl(control: 'Start Server' | 'Stop Server' | 'Restart Server' | 'Enable Maintenance' | 'Disable Maintenance'): void {
+    this.modal.open({ title: this.tr('Demo control disabled', 'التحكم التجريبي معطل'), message: this.tr(`${control} requires a future secure backend integration. No server command was sent and no state changed.`, `يتطلب ${control} تكاملاً آمناً مع الخادم مستقبلاً. لم يتم إرسال أي أمر ولم تتغير الحالة.`), tone: 'info' });
+  }
+  setAnalyticsRange(value: AnalyticsRangeKey): void { this.analyticsRange.set(value); }
+  analyticsMax(items: Array<{ value: number }>): number { return Math.max(1, ...items.map(item => item.value)); }
+  exportAnalytics(): void {
+    if (!this.canViewAnalytics()) return;
+    const blob = new Blob([this.analytics.toCsv(this.analyticsReport())], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `nightmare-rp-analytics-${this.analyticsRange()}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  setSearch(value: string): void { this.searchTerm.set(value); }
+  setOrderSearch(value: string): void { this.orderSearch.set(value); }
+  setOrderStatusFilter(value: 'all' | DemoOrderStatus): void { this.orderStatusFilter.set(value); }
+  setOrderPaymentFilter(value: 'all' | DemoOrder['paymentStatus']): void { this.orderPaymentFilter.set(value); }
+  setOrderSort(value: 'date' | 'total'): void { this.orderSort.set(value); }
+  setPaymentMethod(value: DemoPaymentMethod): void { this.selectedPaymentMethod.set(value); }
+  beginDemoPayment(outcome: DemoPaymentOutcome): void {
+    const order = this.checkoutOrder();
+    if (!order) return;
+    const payment = this.store.createDemoPayment(order.id, this.selectedPaymentMethod(), outcome);
+    if (payment) {
+      this.selectedPayment.set(payment);
+      this.checkoutOrder.set(this.store.getOrder(order.id));
+    }
+  }
+  retryDemoPayment(): void { this.selectedPayment.set(null); }
+  openPayment(payment: DemoPayment): void { this.selectedPayment.set(this.store.getPayment(payment.id)); }
+  paymentMethodLabel(method: DemoPaymentMethod): string { return method === 'card-demo' ? this.tr('Card Payment (Demo)', 'دفع بالبطاقة (تجريبي)') : this.tr('PayPal (Demo)', 'باي بال (تجريبي)'); }
+  openOrder(order: DemoOrder): void { this.selectedOrder.set(this.store.getOrder(order.id)); }
+  closeOrder(): void { this.selectedOrder.set(null); }
+  requestOrderStatus(order: DemoOrder, status: DemoOrderStatus): void {
+    if (!this.auth.canChangeOrderStatus()) return;
+    this.modal.open({ title: this.tr('Change order status', 'تغيير حالة الطلب'), message: this.tr(`Change ${order.reference} to ${status}? This is a local demo update.`, `هل تريد تغيير ${order.reference} إلى ${status}؟ هذا تحديث تجريبي محلي.`), tone: 'warning', confirmLabel: this.tr('Confirm', 'تأكيد'), onConfirm: () => { if (this.store.updateOrderStatus(order.id, status)) this.selectedOrder.set(this.store.getOrder(order.id)); } });
+  }
+  setPlayerSearch(value: string): void { this.playerSearch.set(value); this.playerPage.set(1); }
+  setPlayerWhitelistFilter(value: string): void { this.playerWhitelistFilter.set(value as 'all' | PlayerWhitelistStatus); this.playerPage.set(1); }
+  setPlayerStatusFilter(value: string): void { this.playerStatusFilter.set(value as 'all' | PlayerAccountStatus); this.playerPage.set(1); }
+  setPlayerRoleFilter(value: string): void { this.playerRoleFilter.set(value); this.playerPage.set(1); }
+  setPlayerSort(key: PlayerSortKey): void {
+    const current = this.playerSort();
+    this.playerSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' });
+  }
+  setPlayerPage(page: number): void { this.playerPage.set(Math.min(Math.max(page, 1), this.playerPageCount())); }
+  openPlayerDetails(player: DemoPlayer): void { this.selectedPlayer.set(player); this.playerEditMode.set(false); this.playerEditError.set(''); }
+  closePlayerDetails(): void { this.selectedPlayer.set(null); this.playerEditMode.set(false); this.playerEditError.set(''); }
+  openPlayerEdit(player: DemoPlayer): void {
+    if (!this.canManagePlayers()) return;
+    this.selectedPlayer.set(player);
+    this.playerEditError.set('');
+    this.playerForm.reset({ name: player.name, characterName: player.characterName ?? '', accountStatus: player.accountStatus });
+    this.playerEditMode.set(true);
+  }
+  closePlayerEdit(): void { this.playerEditMode.set(false); this.playerEditError.set(''); }
+  savePlayer(): void {
+    const player = this.selectedPlayer();
+    this.playerForm.markAllAsTouched();
+    if (!player || !this.canManagePlayers() || this.playerForm.invalid) return;
+    const changes = this.playerForm.getRawValue();
+    this.modal.open({ title: 'Save player changes', message: `Apply the changes to ${player.name}?`, tone: 'warning', confirmLabel: 'Save changes', onConfirm: () => {
+      if (!this.store.updatePlayer(player.id, { name: changes.name ?? '', characterName: changes.characterName ?? '', accountStatus: changes.accountStatus as PlayerAccountStatus })) {
+        this.playerEditError.set('The player changes could not be saved.');
+        return;
+      }
+      const updated = this.store.players().find(item => item.id === player.id) ?? null;
+      this.selectedPlayer.set(updated);
+      this.playerEditMode.set(false);
+      this.modal.open({ title: 'Player updated', message: 'The player information and audit event were saved locally.', tone: 'success' });
+    } });
+  }
+  playerHistory(player: DemoPlayer): PlayerHistoryEntry[] { return aggregatePlayerHistory(player, this.store.applications(), this.store.bans(), this.store.unbanRequests(), this.store.getVisibleAuditEvents()); }
+  playerApplications(player: DemoPlayer): number { return this.store.applications().filter(application => application.playerId === player.id).length; }
+  playerBans(player: DemoPlayer): DemoBan[] { return this.store.bans().filter(ban => ban.playerId === player.id); }
+  playerAuditCount(player: DemoPlayer): number { return this.store.getVisibleAuditEvents().filter(event => this.playerRelatedAuditEvent(event, player)).length; }
+  playerBanStatus(player: DemoPlayer): string { const bans = this.playerBans(player); return bans.find(ban => ban.status === 'Active')?.status ?? bans[0]?.status ?? 'Unavailable'; }
+  private playerRelatedAuditEvent(event: DemoAuditEvent, player: DemoPlayer): boolean {
+    return event.targetType === 'Player' && event.targetId === player.id
+      || event.targetType === 'Application' && this.store.applications().some(application => application.id === event.targetId && application.playerId === player.id)
+      || event.targetType === 'Ban' && this.store.bans().some(ban => ban.id === event.targetId && ban.playerId === player.id)
+      || event.targetType === 'UnbanRequest' && this.store.unbanRequests().some(request => request.id === event.targetId && request.playerId === player.id);
+  }
+  setApplicationSearch(value: string): void { this.applicationSearch.set(value); }
+  setApplicationStatusFilter(value: string): void { this.applicationStatusFilter.set(value as 'all' | DemoApplication['status']); }
+  openApplicationDetails(application: DemoApplication): void { this.selectedApplication.set(application); this.applicationReviewReason.set(application.notes); }
+  closeApplicationDetails(): void { this.selectedApplication.set(null); this.applicationReviewReason.set(''); }
+  setApplicationReviewReason(value: string): void { this.applicationReviewReason.set(value); }
+  setBanSearch(value: string): void { this.banSearch.set(value); }
+  setBanTypeFilter(value: string): void { this.banTypeFilter.set(value as 'all' | DemoBan['type']); }
+  setBanStatusFilter(value: string): void { this.banStatusFilter.set(value as 'all' | DemoBan['status']); }
+  setBanSort(key: 'playerName' | 'startDate' | 'expiryDate'): void { const current = this.banSort(); this.banSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }); }
+  setUnbanSearch(value: string): void { this.unbanSearch.set(value); }
+  setUnbanStatusFilter(value: string): void { this.unbanStatusFilter.set(value as 'all' | 'Pending' | 'Approved' | 'Rejected'); }
+  setAuditSearch(value: string): void { this.auditSearch.set(value); this.auditPage.set(1); }
+  setAuditActionFilter(value: string): void { this.auditActionFilter.set(value); this.auditPage.set(1); }
+  setAuditRoleFilter(value: string): void { this.auditRoleFilter.set(value); this.auditPage.set(1); }
+  setAuditDateFilter(value: string): void { this.auditDateFilter.set(value); this.auditPage.set(1); }
+  setAuditSort(key: AuditSortKey): void { const current = this.auditSort(); this.auditSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }); }
+  setAuditPage(page: number): void { this.auditPage.set(Math.min(Math.max(page, 1), this.auditPageCount())); }
+  openAuditDetails(event: DemoAuditEvent): void { this.selectedAuditEvent.set(event); }
+  closeAuditDetails(): void { this.selectedAuditEvent.set(null); }
+  setTicketSearch(value: string): void { this.ticketSearch.set(value); this.ticketPage.set(1); }
+  setTicketStatusFilter(value: string): void { this.ticketStatusFilter.set(value as 'all' | DemoTicketStatus); this.ticketPage.set(1); }
+  setTicketCategoryFilter(value: string): void { this.ticketCategoryFilter.set(value as 'all' | DemoTicketCategory); this.ticketPage.set(1); }
+  setTicketPriorityFilter(value: string): void { this.ticketPriorityFilter.set(value as 'all' | DemoTicketPriority); this.ticketPage.set(1); }
+  setTicketAssignedFilter(value: string): void { this.ticketAssignedFilter.set(value); this.ticketPage.set(1); }
+  setTicketSort(key: TicketSortKey): void { const current = this.ticketSort(); this.ticketSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }); }
+  setTicketPage(page: number): void { this.ticketPage.set(Math.min(Math.max(page, 1), this.ticketPageCount())); }
+  openNewTicket(): void { if (!this.auth.canCreateOwnTickets()) return; this.ticketForm.reset({ subject: '', category: 'General Support', priority: 'Normal', description: '' }); this.ticketComposerOpen.set(true); }
+  closeNewTicket(): void { this.ticketComposerOpen.set(false); }
+  openTicketDetails(ticket: DemoTicket): void { this.selectedTicket.set(this.store.getTicket(ticket.id)); this.ticketReply.set(''); this.ticketAssignee.set(ticket.assignedStaffId ?? ''); }
+  closeTicketDetails(): void { this.selectedTicket.set(null); this.ticketReply.set(''); }
+  saveTicket(): void {
+    this.ticketForm.markAllAsTouched();
+    if (this.ticketForm.invalid || !this.auth.canCreateOwnTickets()) return;
+    const value = this.ticketForm.getRawValue();
+    const ticket = this.store.createTicket({ subject: value.subject ?? '', category: value.category as DemoTicketCategory, priority: value.priority as DemoTicketPriority, description: value.description ?? '' });
+    if (ticket) { this.ticketForm.reset({ subject: '', category: 'General Support', priority: 'Normal', description: '' }); this.ticketComposerOpen.set(false); this.openTicketDetails(ticket); this.modal.open({ title: 'Ticket created', message: `Your support ticket ${ticket.reference} was saved locally.`, tone: 'success' }); }
+  }
+  setTicketReply(value: string): void { this.ticketReply.set(value); }
+  replyToTicket(ticket: DemoTicket): void {
+    if (!this.store.addTicketMessage(ticket.id, this.ticketReply())) return;
+    this.selectedTicket.set(this.store.getTicket(ticket.id));
+    this.ticketReply.set('');
+  }
+  requestCloseTicket(ticket: DemoTicket): void {
+    if (!this.auth.canCloseTickets()) return;
+    this.modal.open({ title: 'Close ticket', message: `Close ${ticket.reference}? The conversation history will be preserved.`, tone: 'warning', confirmLabel: 'Close ticket', onConfirm: () => { if (this.store.closeTicket(ticket.id)) this.selectedTicket.set(this.store.getTicket(ticket.id)); } });
+  }
+  requestTicketStatus(ticket: DemoTicket, status: DemoTicketStatus): void {
+    if (!this.auth.canChangeTicketStatus()) return;
+    this.modal.open({ title: 'Change ticket status', message: `Change ${ticket.reference} to ${status}?`, tone: 'warning', confirmLabel: 'Change status', onConfirm: () => { if (this.store.updateTicketStatus(ticket.id, status)) this.selectedTicket.set(this.store.getTicket(ticket.id)); } });
+  }
+  requestTicketAssignment(ticket: DemoTicket): void {
+    if (!this.auth.canAssignTickets() || !this.ticketAssignee()) return;
+    const staff = this.ticketStaffAccounts().find(account => account.id === this.ticketAssignee());
+    if (!staff) return;
+    this.modal.open({ title: 'Assign ticket', message: `Assign ${ticket.reference} to ${staff.name}?`, tone: 'warning', confirmLabel: 'Assign ticket', onConfirm: () => { if (this.store.assignTicket(ticket.id, staff.id)) this.selectedTicket.set(this.store.getTicket(ticket.id)); } });
+  }
+  setTicketAssignee(value: string): void { this.ticketAssignee.set(value); }
+  openTicketNotification(notification: { id: string; ticketId?: string }): void { this.store.markNotificationRead(notification.id); if (!notification.ticketId) return; const ticket = this.store.getTicket(notification.ticketId); if (ticket) this.openTicketDetails(ticket); }
+  roleDescription(role: DemoRole): string {
+    return ({ Owner: 'Full control of the local administration preview.', Admin: 'Administrative access without permission-management changes.', Supervisor: 'Operational moderation and community communication access.', Moderator: 'Player and moderation review access.', 'Whitelisted Citizen': 'A whitelisted citizen account without administration access.', Citizen: 'A standard citizen account without administration access.' } satisfies Record<DemoRole, string>)[role];
+  }
+  roleUserCount(role: DemoRole): number { return this.auth.accounts.filter(account => account.role === role).length; }
+  rolePermissionSummary(role: DemoRole): string[] { return Object.entries(this.auth.getRolePermissions(role)).flatMap(([module, actions]) => (actions ?? []).map(action => `${module}: ${action}`)); }
+  openRoleDetails(role: DemoRole): void {
+    this.selectedRole.set(role);
+    this.roleDraft.set(Object.fromEntries(Object.entries(this.auth.getRolePermissions(role)).map(([module, actions]) => [module, [...(actions ?? [])]])) as Partial<Record<PermissionModule, PermissionAction[]>>);
+  }
+  closeRoleDetails(): void { this.selectedRole.set(null); this.roleDraft.set(null); }
+  hasDraftPermission(module: PermissionModule, action: PermissionAction): boolean { return (this.roleDraft()?.[module] ?? []).includes(action); }
+  toggleRolePermission(module: PermissionModule, action: PermissionAction): void {
+    const role = this.selectedRole();
+    if (!role || role === 'Owner' || !this.auth.canManageRolePermissions()) return;
+    this.roleDraft.update(draft => {
+      const next = { ...(draft ?? {}) };
+      const actions = new Set(next[module] ?? []);
+      actions.has(action) ? actions.delete(action) : actions.add(action);
+      next[module] = [...actions];
+      return next;
+    });
+  }
+  saveRolePermissions(): void {
+    const role = this.selectedRole();
+    const permissions = this.roleDraft();
+    if (!role || !permissions || role === 'Owner' || !this.auth.canManageRolePermissions()) return;
+    this.modal.open({ title: 'Save role permissions', message: `Apply the edited permissions to the ${role} role?`, tone: 'warning', confirmLabel: 'Save changes', onConfirm: () => {
+      if (this.store.updateRolePermissions(role, permissions)) {
+        this.openRoleDetails(role);
+        this.modal.open({ title: 'Permissions saved', message: 'The role permissions and audit event were saved locally.', tone: 'success' });
+      }
+    } });
+  }
+  openUnbanRequest(request: DemoUnbanRequest): void { this.selectedUnbanRequest.set(request); this.banReviewReason.set(request.decisionNotes); }
+  closeUnbanRequest(): void { this.selectedUnbanRequest.set(null); this.banReviewReason.set(''); }
+  setBanReviewReason(value: string): void { this.banReviewReason.set(value); }
+  openNewsEditor(article?: DemoNewsArticle): void {
+    this.newsEditorMode.set(article ? 'edit' : 'create');
+    this.newsPreview.set(false);
+    this.selectedNews.set(article ?? { id: 'new', slug: '', title: '', summary: '', content: '', category: 'Update', coverImage: '', author: '', publicationDate: '', status: 'Draft', date: '', description: '' });
+    this.newsForm.reset(article ? { title: article.title, summary: article.summary, content: article.content, category: article.category, coverImage: article.coverImage, author: article.author, publicationDate: article.publicationDate, status: article.status } : { title: '', summary: '', content: '', category: 'Update', coverImage: '', author: this.auth.currentAccount()?.name ?? 'Nightmare Owner', publicationDate: '2026-12-03', status: 'Draft' });
+  }
+  closeNewsEditor(): void { this.selectedNews.set(null); this.newsPreview.set(false); }
+  toggleNewsPreview(): void { this.newsPreview.update(value => !value); }
+  saveNews(): void {
+    this.newsForm.markAllAsTouched();
+    if (this.newsForm.invalid || !this.auth.canManageNews()) return;
+    const value = this.newsForm.getRawValue();
+    const article = { slug: (value.title ?? 'news').toLowerCase().replace(/[^a-z0-9]+/g, '-'), title: value.title!, summary: value.summary!, content: value.content!, category: value.category as DemoNewsArticle['category'], coverImage: value.coverImage ?? '', author: value.author!, publicationDate: value.publicationDate!, status: value.status as DemoNewsArticle['status'], date: value.publicationDate!, description: value.summary! };
+    const saved = this.newsEditorMode() === 'edit' && this.selectedNews() ? this.store.updateNewsArticle(this.selectedNews()!.id, article) : this.store.createNewsArticle(article);
+    if (!saved) return;
+    this.closeNewsEditor();
+    this.modal.open({ title: 'News article saved', message: 'The article was saved to the local demo store.', tone: 'success' });
+  }
+  requestDeleteNews(article: DemoNewsArticle): void {
+    if (!this.auth.canManageNews()) return;
+    this.modal.open({ title: 'Delete news article', message: `Delete “${article.title}” from the local news catalogue?`, tone: 'warning', confirmLabel: 'Delete', onConfirm: () => { this.store.deleteNewsArticle(article.id); } });
+  }
+  openAnnouncementEditor(announcement?: DemoAnnouncement): void {
+    this.selectedAnnouncement.set(announcement ?? { id: 'new', title: '', message: '', active: true, startDate: '', endDate: '', showOnHome: true, dismissible: true });
+    this.announcementForm.reset(announcement ? { title: announcement.title, message: announcement.message, active: announcement.active, startDate: announcement.startDate, endDate: announcement.endDate, showOnHome: announcement.showOnHome, dismissible: announcement.dismissible } : { title: '', message: '', active: true, startDate: '', endDate: '', showOnHome: true, dismissible: true });
+  }
+  closeAnnouncementEditor(): void { this.selectedAnnouncement.set(null); }
+  saveAnnouncement(): void {
+    this.announcementForm.markAllAsTouched();
+    if (this.announcementForm.invalid || !this.auth.canManageNews()) return;
+    const value = this.announcementForm.getRawValue();
+    const announcement = { title: value.title!, message: value.message!, active: !!value.active, startDate: value.startDate ?? '', endDate: value.endDate ?? '', showOnHome: !!value.showOnHome, dismissible: !!value.dismissible };
+    const saved = this.selectedAnnouncement() ? this.store.updateAnnouncement(this.selectedAnnouncement()!.id, announcement) : this.store.createAnnouncement(announcement);
+    if (!saved) return;
+    this.closeAnnouncementEditor();
+    this.modal.open({ title: 'Announcement saved', message: 'The announcement was saved to the local demo store.', tone: 'success' });
+  }
+
+  requestUnbanDecision(request: DemoUnbanRequest, decision: 'Approved' | 'Rejected'): void {
+    if (!this.auth.canManageBans()) return;
+    const notes = this.banReviewReason().trim();
+    if (decision === 'Rejected' && !notes) {
+      this.modal.open({ title: 'Rejection reason required', message: 'Enter a reason in the review notes field before rejecting this unban request.', tone: 'warning' });
+      return;
+    }
+    this.modal.open({ title: `${decision} unban request`, message: `Confirm ${decision.toLowerCase()}ing ${request.applicant}'s unban request?`, tone: decision === 'Approved' ? 'success' : 'warning', confirmLabel: decision, onConfirm: () => this.commitUnbanDecision(request.id, decision, notes) });
+  }
+
+  private commitUnbanDecision(id: string, decision: 'Approved' | 'Rejected', notes: string): void {
+    if (!this.store.reviewUnbanRequest(id, decision, notes)) return;
+    this.selectedUnbanRequest.set(this.store.unbanRequests().find(request => request.id === id) ?? null);
+    this.modal.open({ title: `Unban request ${decision.toLowerCase()}`, message: 'The unban decision and ban history were saved locally.', tone: 'success' });
+  }
+
+  requestApplicationDecision(application: DemoApplication, decision: 'Approved' | 'Rejected'): void {
+    if (!this.auth.canManageApplications()) return;
+    const reason = this.applicationReviewReason().trim();
+    if (decision === 'Rejected' && !reason) {
+      this.modal.open({ title: 'Rejection reason required', message: 'Enter a reason in the review notes field before rejecting this application.', tone: 'warning' });
+      return;
+    }
+    this.modal.open({
+      title: `${decision} application`,
+      message: `Confirm ${decision.toLowerCase()}ing ${application.applicantName}'s whitelist application?`,
+      tone: decision === 'Approved' ? 'success' : 'warning',
+      confirmLabel: decision,
+      onConfirm: () => this.commitApplicationDecision(application.id, decision, reason)
+    });
+  }
+
+  private commitApplicationDecision(id: string, decision: 'Approved' | 'Rejected', notes: string): void {
+    if (!this.store.reviewApplication(id, decision, notes)) return;
+    this.selectedApplication.set(this.store.applications().find(application => application.id === id) ?? null);
+    this.modal.open({ title: `Application ${decision.toLowerCase()}`, message: `The application decision and player whitelist status were saved locally.`, tone: 'success' });
+  }
+  toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
+
+  addProduct(product: DemoProduct): void {
+    this.store.addToCart(product);
+    this.modal.open({ title: this.tr('Added to cart', 'تمت الإضافة إلى السلة'), message: this.tr('The item was added to your local demo cart. No payment has been made.', 'تمت إضافة المنتج إلى سلة العرض المحلية. لم تتم أي عملية دفع.'), tone: 'success' });
+  }
+
+  productImageFailed(event: Event): void {
+    const image = event.target as HTMLImageElement;
+    image.hidden = true;
+    image.parentElement?.classList.add('image-fallback-visible');
+  }
+
+  createNews(): void {
+    this.openNewsEditor();
+  }
+
+  editNews(id: string): void {
+    if (!this.store.updateNewsArticle(id, { description: 'Updated locally by an authorized staff member.' })) {
+      return this.demoAction('You do not have permission to manage news');
+    }
+    this.demoAction('News article updated');
+  }
+
+  deleteNews(id: string): void {
+    if (!this.store.deleteNewsArticle(id)) {
+      return this.demoAction('You do not have permission to manage news');
+    }
+    this.demoAction('News article deleted');
+  }
+
+  createShopProduct(): void {
+    if (!this.store.createProduct({ id: `product-${Date.now()}`, name: 'New Demo Item', category: 'Utilities', description: 'A locally created demo shop item.', price: 5 })) {
+      return this.demoAction('You do not have permission to manage the shop');
+    }
+    this.demoAction('Shop item created');
+  }
+
+  editShopProduct(id: string): void {
+    if (!this.store.updateProduct(id, { description: 'Updated locally by the Owner.' })) {
+      return this.demoAction('You do not have permission to manage the shop');
+    }
+    this.demoAction('Shop item updated');
+  }
+
+  deleteShopProduct(id: string): void {
+    if (!this.store.deleteProduct(id)) {
+      return this.demoAction('You do not have permission to manage the shop');
+    }
+    this.demoAction('Shop item deleted');
+  }
+
+  submitWhitelist(): void {
+    this.whitelistForm.markAllAsTouched();
+    if (this.whitelistForm.invalid) return;
+    this.store.whitelistStatus.set('Pending review');
+    this.modal.open({ title: this.tr('Application submitted', 'تم إرسال الطلب'), message: this.tr('Your sample whitelist application was saved in this preview only. No server was contacted.', 'تم حفظ طلب الوايت ليست التجريبي ضمن المعاينة فقط. لم يتم الاتصال بأي خادم.'), tone: 'success' });
+    this.whitelistForm.reset();
+  }
+
+  submitCheckout(): void {
+    this.checkoutForm.markAllAsTouched();
+    if (this.checkoutForm.invalid || this.store.cart().length === 0) return;
+    const order = this.store.createOrder();
+    if (!order) {
+      this.modal.open({ title: this.tr('Order could not be created', 'تعذر إنشاء الطلب'), message: this.tr('The cart contains an invalid or unavailable product. No payment was processed and your cart was preserved.', 'تحتوي السلة على منتج غير صالح أو غير متاح. لم تتم معالجة أي دفعة وتم الحفاظ على السلة.'), tone: 'warning' });
+      return;
+    }
+    this.checkoutOrder.set(order);
+    this.selectedPayment.set(null);
+    this.selectedPaymentMethod.set('card-demo');
+    this.router.navigateByUrl('/payment');
+    this.store.clearCart();
+  }
+
+  setAuthState(state: 'loading' | 'error' | 'denied' | 'unverified'): void {
+    this.authState.set(state);
+  }
+
+  demoAction(label: string): void {
+    if (this.page() === 'announcements' && !this.auth.canManageNews() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
+    if (this.page() === 'shop-admin' && !this.auth.canManageShop() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
+    this.modal.open({ title: this.tr(label, label), message: this.tr(label + ' is a preview action. No backend request was made and no data was changed on a server.', 'هذا إجراء تجريبي. لم يتم إرسال طلب إلى الخادم ولم يتم تغيير أي بيانات على خادم.'), tone: 'info' });
+  }
+
+  get isAdmin(): boolean {
+    return ['admin','players','applications','bans','roles','shop-admin','vehicles','businesses','houses','orders','announcements','audit','tickets','fivem','analytics','integrations'].includes(this.page());
+  }
+
+  get tableHeaders(): string[] {
+    const map: Partial<Record<PageKey, string[]>> = {
+      players: ['Player', 'Discord', 'Account type', 'Last seen'],
+      applications: ['Applicant', 'Discord', 'Submitted'],
+      bans: ['Player', 'Reason', 'Issued by', 'Date'],
+      roles: ['Role', 'Purpose', 'Assignment'],
+      'shop-admin': ['Product', 'Category', 'Price'],
+      vehicles: ['Vehicle', 'Class', 'Location'],
+      businesses: ['Business', 'Category', 'Owner'],
+      houses: ['Property', 'Type', 'Owner'],
+      orders: ['Customer', 'Item', 'Total', 'Date'],
+      announcements: ['Announcement', 'Audience', 'Date'],
+      audit: ['Actor', 'Action', 'Timestamp']
+      ,tickets: ['Reference', 'Subject', 'Creator', 'Updated']
+    };
+    return map[this.page()] ?? [];
+  }
+
+  readonly rules = [
+    ['Respect & conduct', 'Treat every player with respect. Harassment, discrimination, threats and disruptive behaviour are not acceptable.'],
+    ['Roleplay integrity', 'Stay in character during active scenes. Do not use out-of-character knowledge to influence your character’s decisions.'],
+    ['Value of life', 'Act with a realistic regard for your character’s safety and the consequences of dangerous situations.'],
+    ['Fair play', 'Exploits, cheating, abuse of bugs and unauthorized third-party advantages are prohibited.'],
+    ['Staff & reports', 'Follow reasonable staff instructions and use the appropriate reporting channels for disputes.']
+  ];
+
+  readonly activities = [
+    ['01', 'Emergency services', 'Work with other citizens in structured public-service roleplay.'],
+    ['02', 'Businesses', 'Build a company, manage a team and create opportunities in the city.'],
+    ['03', 'Street stories', 'Create character-driven stories and meaningful relationships.'],
+    ['04', 'Community events', 'Take part in scheduled activities and server-wide experiences.']
+  ];
+
+  get newsItems(): string[][] {
+    return this.publishedNews().map(article => [article.title, article.date, article.summary]);
+  }
+
+  private readonly allAdminLinks = [
+    ['/admin/players', 'Players', 'Manage citizen accounts', 'users', 'players'],
+    ['/admin/applications', 'Whitelist', 'Review applications', 'clipboard-check', 'applications'],
+    ['/admin/bans', 'Bans', 'Moderation records', 'shield', 'bans'],
+    ['/admin/roles', 'Discord roles', 'Role mappings', 'users-round', 'roles'],
+    ['/admin/shop', 'Shop', 'Products and catalogue', 'shopping-bag', 'shop-admin'],
+    ['/admin/vehicles', 'Vehicles', 'Vehicle catalogue', 'car-front', 'vehicles'],
+    ['/admin/businesses', 'Businesses', 'Business directory', 'store', 'businesses'],
+    ['/admin/houses', 'Houses', 'Property records', 'house', 'houses'],
+    ['/admin/orders', 'Orders & payments', 'Order records', 'receipt', 'orders'],
+    ['/admin/announcements', 'Announcements', 'Community updates', 'megaphone', 'announcements'],
+    ['/admin/audit', 'Audit logs', 'Administrative activity', 'history', 'audit'],
+    ['/admin/tickets', 'Support tickets', 'Player support conversations', 'ticket', 'tickets'],
+    ['/admin/fivem', 'FiveM server', 'Demo server management', 'server', 'fivem'],
+    ['/admin/analytics', 'Analytics', 'Reports and insights', 'chart', 'analytics'],
+    ['/admin/integrations', 'Integrations', 'Service connection status', 'plug', 'integrations']
+  ];
+
+  get adminLinks() {
+    return this.allAdminLinks.filter(link => this.auth.canAccessAdminPage(link[4] as AdminPageKey));
+  }
+}

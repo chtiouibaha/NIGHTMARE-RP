@@ -1,0 +1,88 @@
+{
+  "nav": {
+    "home": "Home",
+    "concept": "Server Concept",
+    "rules": "Rules",
+    "shop": "Shop",
+    "news": "News",
+    "playerHub": "Player Hub",
+    "admin": "Administration",
+    "login": "Login with Discord",
+    "experience": "Experience",
+    "community": "Community",
+    "mainLabel": "Main navigation",
+    "mobileLabel": "Mobile navigation",
+    "toggleMenu": "Toggle navigation menu",
+    "activities": "Activities",
+    "whitelist": "Whitelist",
+    "cart": "Cart",
+    "loginShort": "Login",
+    "settings": "Settings",
+    "notifications": "Notifications",
+    "viewAll": "View all",
+    "noNotifications": "No unread notifications",
+    "playerHubShort": "Hub",
+    "adminShort": "Admin"
+  },
+  "home": {
+    "welcome": "WELCOME TO NIGHTMARE RP",
+    "subtitle": "Your story. Your city. Your rules.",
+    "description": "Enter a world of serious roleplay, unique stories and unforgettable experiences.",
+    "join": "Join Our Community",
+    "whitelist": "Apply for Whitelist",
+    "label": "THE CITY IS WAITING",
+    "explore": "Explore the City",
+    "heroBottom": "YOUR STORY STARTS HERE",
+    "experienceLabel": "THE EXPERIENCE",
+    "experienceTitle": "More Than Just a Game",
+    "experienceDescription": "Enter a world where every decision matters and every player has a story to tell.",
+    "feature1Title": "Serious Roleplay",
+    "feature1Description": "Create your character, build relationships and shape your own story.",
+    "feature2Title": "A Living Community",
+    "feature2Description": "Meet other players and become part of a growing roleplay community.",
+    "feature3Title": "Your Own Journey",
+    "feature3Description": "Explore opportunities, make decisions and discover what the city has to offer.",
+    "communityLabel": "JOIN THE COMMUNITY",
+    "communityTitle": "Your Story Begins Here",
+    "communityDescription": "Connect with our community and prepare to enter NIGHTMARE RP.",
+    "announcements": "Announcements",
+    "noticeLabel": "NIGHTMARE NOTICE",
+    "guideLabel": "EXPLORE THE CITY",
+    "guideTitle": "Everything you need to enter the story",
+    "guideDescription": "Find the rules, latest news and supporter store before you take your first step.",
+    "guideRules": "Read the city rules",
+    "guideNews": "See community news",
+    "guideShop": "Visit the city store"
+  },
+  "common": {
+    "language": "Language",
+    "dismiss": "Dismiss",
+    "loading": "Loading...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "back": "Back"
+  },
+  "auth": {
+    "discordComingSoon": "Discord authentication will be connected in a later phase."
+  },
+  "community": {
+    "inviteComingSoon": "Discord invitation coming soon"
+  },
+  "discord": {
+    "serverLabel": "JOIN THE COMMUNITY",
+    "serverDescription": "Discord server details will appear here when the official integration is configured.",
+    "notConnected": "Not connected",
+    "membersUnavailable": "Member count unavailable",
+    "updatedUnavailable": "Last updated unavailable",
+    "joinUnavailable": "Join Discord unavailable",
+    "inviteMissing": "The official Discord invite has not been configured yet."
+  },
+  "footer": {
+    "description": "Your story. Your city. Your rules. A roleplay community built around memorable experiences.",
+    "navigationLabel": "Footer navigation",
+    "homeLabel": "Nightmare RP home",
+    "rights": "All rights reserved.",
+    "communityNote": "Community links will be configured soon."
+  }
+}

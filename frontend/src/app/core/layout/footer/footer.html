@@ -1,0 +1,28 @@
+<footer class="site-footer">
+  <div class="site-footer__container">
+    <div class="site-footer__brand">
+      <a class="site-footer__identity" routerLink="/" [attr.aria-label]="'footer.homeLabel' | transloco">
+        <span class="site-footer__logo" aria-hidden="true">N</span>
+        <span class="site-footer__name">
+          NIGHTMARE
+          <small>ROLEPLAY</small>
+        </span>
+      </a>
+      <p>{{ 'footer.description' | transloco }}</p>
+    </div>
+
+    <nav class="site-footer__nav" [attr.aria-label]="'footer.navigationLabel' | transloco">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ 'nav.home' | transloco }}</a>
+      <a routerLink="/" fragment="experience">{{ 'nav.experience' | transloco }}</a>
+      <a routerLink="/rules" routerLinkActive="active">{{ 'nav.rules' | transloco }}</a>
+      <a routerLink="/news" routerLinkActive="active">{{ 'nav.news' | transloco }}</a>
+      <a routerLink="/shop" routerLinkActive="active">{{ 'nav.shop' | transloco }}</a>
+      <a routerLink="/" fragment="community">{{ 'nav.community' | transloco }}</a>
+    </nav>
+  </div>
+
+  <div class="site-footer__bottom">
+    <span>© {{ currentYear }} NIGHTMARE RP. {{ 'footer.rights' | transloco }}</span>
+    <span>{{ 'footer.communityNote' | transloco }}</span>
+  </div>
+</footer>

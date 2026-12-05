@@ -1,0 +1,19 @@
+<nr-navbar></nr-navbar>
+
+<router-outlet></router-outlet>
+
+<nr-footer></nr-footer>
+
+@if (modalService.modal(); as modal) {
+  <div class="global-modal-backdrop" role="presentation" (click)="modalService.close()">
+    <section class="global-modal" role="dialog" aria-modal="true" [attr.aria-label]="modal.title" (click)="$event.stopPropagation()">
+      <button class="global-modal__close" type="button" aria-label="Close dialog" (click)="modalService.close()">×</button>
+      <span class="global-modal__mark" [class.success]="modal.tone === 'success'" [class.warning]="modal.tone === 'warning'">N</span>
+      <span class="global-modal__eyebrow">NIGHTMARE RP · LOCAL PREVIEW</span>
+      <h2>{{ modal.title }}</h2>
+      <p>{{ modal.message }}</p>
+      @if (modal.onConfirm) { <button class="btn btn-outline global-modal__cancel" type="button" (click)="modalService.close()">Cancel</button> }
+      <button class="btn btn-primary global-modal__confirm" type="button" (click)="modal.onConfirm ? modalService.confirm() : modalService.close()">{{ modal.confirmLabel || modal.label || 'Continue' }}</button>
+    </section>
+  </div>
+}

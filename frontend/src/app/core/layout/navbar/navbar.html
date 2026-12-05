@@ -1,0 +1,89 @@
+<header class="navbar">
+  <div class="navbar__container">
+    <a class="navbar__brand" routerLink="/" (click)="closeMobileMenu()" aria-label="NIGHTMARE RP home">
+      <span class="navbar__logo" aria-hidden="true">N</span>
+      <span class="navbar__brand-text">NIGHTMARE<small>ROLEPLAY</small></span>
+    </a>
+
+    <nav class="navbar__links" aria-label="Main navigation">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ 'nav.home' | transloco }}</a>
+      <a routerLink="/concept" routerLinkActive="active">{{ 'nav.concept' | transloco }}</a>
+      <a routerLink="/rules" routerLinkActive="active">{{ 'nav.rules' | transloco }}</a>
+      <a routerLink="/activities" routerLinkActive="active">{{ 'nav.activities' | transloco }}</a>
+      <a routerLink="/news" routerLinkActive="active">{{ 'nav.news' | transloco }}</a>
+      <a routerLink="/shop" routerLinkActive="active">{{ 'nav.shop' | transloco }}</a>
+      <a routerLink="/whitelist" routerLinkActive="active">{{ 'nav.whitelist' | transloco }}</a>
+    </nav>
+
+    <div class="navbar__actions">
+      <div class="test-login">
+        <button class="test-login__trigger" type="button" (click)="toggleTestAccounts()" [attr.aria-expanded]="testAccountsOpen()">
+          <span class="test-login__pulse"></span>{{ auth.currentAccount() ? 'TEST: ' + auth.currentAccount()!.role : 'TEST LOGIN' }} <span class="test-login__chevron">⌄</span>
+        </button>
+        @if (testAccountsOpen()) {
+          <div class="test-login__menu">
+            <div class="test-login__heading"><span>LOCAL ACCOUNT SWITCHER</span><small>Unsigned preview token · 8 demo accounts</small></div>
+            @for (account of auth.accounts; track account.id) {
+              <button class="test-login__account" type="button" (click)="selectTestAccount(account)">
+                <span class="test-login__avatar">{{ account.name.slice(0, 1) }}</span>
+                <span class="test-login__identity"><strong><em>{{ account.role }}</em> · {{ account.name }}</strong><small>{{ account.discord }} · {{ account.whitelist ? 'WHITELISTED' : 'NOT WHITELISTED' }}</small></span>
+                <span class="test-login__state" [class.pending]="!account.whitelist">{{ account.whitelist ? '✓' : '!' }}</span>
+              </button>
+            }
+            @if (auth.currentAccount()) {
+              <div class="test-login__current"><span>ACTIVE: {{ auth.currentAccount()!.citizenId }}</span><button type="button" (click)="copyLocalToken()">COPY TOKEN</button><button type="button" (click)="logoutDemo()">LOG OUT</button></div>
+            }
+          </div>
+        }
+      </div>
+      <a class="navbar__hub" routerLink="/hub" [title]="'nav.playerHub' | transloco">{{ 'nav.playerHubShort' | transloco }}</a>
+      <a class="navbar__admin" routerLink="/admin" [title]="'nav.admin' | transloco">{{ 'nav.adminShort' | transloco }}</a>
+      <a class="navbar__cart" routerLink="/cart" [title]="'nav.cart' | transloco">{{ 'nav.cart' | transloco }}</a>
+      @if (auth.isAuthenticated()) {<div class="notification-bell"><button type="button" class="notification-bell__trigger" (click)="accountMenuOpen.set(false); testAccountsOpen.set(false); notificationMenuOpen.update(value => !value)" [attr.aria-label]="'nav.notifications' | transloco"><span aria-hidden="true">♢</span>@if (unreadNotifications().length) {<b>{{ unreadNotifications().length }}</b>}</button>@if (notificationMenuOpen()) {<div class="notification-bell__panel"><div class="panel-title"><strong>{{ 'nav.notifications' | transloco }}</strong><a routerLink="/portal/notifications" (click)="notificationMenuOpen.set(false)">{{ 'nav.viewAll' | transloco }}</a></div>@for (notification of unreadNotifications().slice(0, 4); track notification.id) {<button type="button" class="notification-preview" (click)="markNotificationRead(notification.id)"><strong>{{ notification.title }}</strong><span>{{ notification.message }}</span><small>{{ notification.createdAt | date:'short' }}</small></button>} @empty {<p class="fine-print">{{ 'nav.noNotifications' | transloco }}</p>}<a class="btn btn-outline full" routerLink="/portal/notifications" (click)="notificationMenuOpen.set(false)">{{ 'nav.viewAll' | transloco }}</a></div>}</div>}
+      <button class="navbar__language" type="button" (click)="toggleLanguage()" [attr.aria-label]="'common.language' | transloco">
+        {{ languageService.currentLanguage() === 'en' ? 'AR' : 'EN' }}
+      </button>
+      @if (auth.isAuthenticated()) {
+        <div class="account-menu">
+          <button class="account-menu__trigger" type="button" (click)="toggleAccountMenu()" [attr.aria-expanded]="accountMenuOpen()" aria-haspopup="menu">
+            <span class="account-menu__avatar">{{ auth.currentAccount()!.name.slice(0, 1) }}</span>
+            <span class="account-menu__label"><strong>{{ auth.currentAccount()!.name }}</strong><small>{{ auth.currentAccount()!.role }}</small></span>
+            <span class="account-menu__chevron">⌄</span>
+          </button>
+          @if (accountMenuOpen()) {
+            <div class="account-menu__panel" role="menu">
+              <div class="account-menu__identity"><strong>{{ auth.currentAccount()!.name }}</strong><small>{{ auth.currentAccount()!.discord }} · {{ auth.currentAccount()!.citizenId }}</small></div>
+              <a routerLink="/hub" (click)="accountMenuOpen.set(false)">{{ 'nav.playerHub' | transloco }}</a>
+              <a routerLink="/portal/settings" (click)="accountMenuOpen.set(false)">{{ 'nav.settings' | transloco }}</a>
+              @if (auth.isStaff()) { <a routerLink="/admin" (click)="accountMenuOpen.set(false)">{{ 'nav.admin' | transloco }}</a> }
+              <button type="button" (click)="copyLocalToken(); accountMenuOpen.set(false)">COPY TOKEN</button>
+              <button type="button" (click)="logoutDemo()">LOG OUT</button>
+            </div>
+          }
+        </div>
+      } @else {
+        <a class="btn btn-primary navbar__login" routerLink="/login">{{ 'nav.loginShort' | transloco }}</a>
+      }
+      <button class="navbar__menu-toggle" type="button" (click)="toggleMobileMenu()" [attr.aria-expanded]="mobileMenuOpen()" aria-label="Toggle navigation menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+
+  @if (mobileMenuOpen()) {
+    <nav class="navbar__mobile" aria-label="Mobile navigation">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" (click)="closeMobileMenu()">{{ 'nav.home' | transloco }}</a>
+      <a routerLink="/concept" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.concept' | transloco }}</a>
+      <a routerLink="/rules" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.rules' | transloco }}</a>
+      <a routerLink="/activities" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.activities' | transloco }}</a>
+      <a routerLink="/news" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.news' | transloco }}</a>
+      <a routerLink="/shop" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.shop' | transloco }}</a>
+      <a routerLink="/whitelist" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.whitelist' | transloco }}</a>
+      <a routerLink="/hub" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.playerHub' | transloco }}</a>
+      @if (auth.isAuthenticated()) { <a routerLink="/portal/settings" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.settings' | transloco }}</a> }
+      @if (auth.isAuthenticated()) { <a routerLink="/portal/notifications" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.notifications' | transloco }}</a> }
+      <a routerLink="/admin" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.admin' | transloco }}</a>
+      <a routerLink="/login" routerLinkActive="active" (click)="closeMobileMenu()">{{ 'nav.login' | transloco }}</a>
+    </nav>
+  }
+</header>

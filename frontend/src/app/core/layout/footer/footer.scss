@@ -1,0 +1,113 @@
+:host {
+  display: block;
+}
+
+.site-footer {
+  padding: 52px max(8%, calc((100% - 1280px) / 2)) 22px;
+  background: #070707;
+  border-top: 1px solid var(--color-border);
+
+  &__container {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 36px;
+    padding-bottom: 38px;
+  }
+
+  &__identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+  }
+
+  &__logo {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: #fff;
+    font-size: 24px;
+    font-weight: 900;
+  }
+
+  &__name {
+    display: flex;
+    flex-direction: column;
+    color: var(--color-text);
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    line-height: 1.2;
+
+    small {
+      margin-top: 4px;
+      color: var(--color-text-muted);
+      font-size: 9px;
+      letter-spacing: 3px;
+    }
+  }
+
+  &__brand p {
+    max-width: 360px;
+    margin: 16px 0 0;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+  }
+
+  &__nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+    padding-top: 10px;
+
+    a {
+      color: var(--color-text-secondary);
+      font-size: 13px;
+      transition: color var(--transition-fast);
+
+      &:hover {
+        color: var(--color-accent);
+      }
+
+      &.active {
+        color: var(--color-accent);
+      }
+    }
+  }
+
+  &__bottom {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 18px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 650px) {
+  .site-footer {
+    padding: 40px 24px 20px;
+
+    &__container,
+    &__bottom {
+      flex-direction: column;
+    }
+
+    &__container {
+      gap: 24px;
+    }
+
+    &__nav {
+      gap: 16px;
+    }
+  }
+}
+
+:host-context([dir="rtl"]) .site-footer__name {
+  letter-spacing: 1px;
+}

@@ -1,0 +1,105 @@
+<main id="home">
+  <section class="hero" aria-labelledby="home-title">
+    <div class="hero-overlay" aria-hidden="true"></div>
+
+    <div class="hero-content">
+      <span class="hero-label">{{ 'home.label' | transloco }}</span>
+
+      <h1 id="home-title">
+        NIGHTMARE
+        <span>ROLEPLAY</span>
+      </h1>
+
+      <p class="hero-subtitle">{{ 'home.subtitle' | transloco }}</p>
+      <p class="hero-description">{{ 'home.description' | transloco }}</p>
+
+      <div class="hero-actions">
+        <a href="#community" class="btn btn-primary">
+          {{ 'home.join' | transloco }}
+        </a>
+        <a href="#experience" class="btn btn-outline">
+          {{ 'home.explore' | transloco }}
+        </a>
+        <a routerLink="/whitelist" class="btn btn-outline">
+          {{ 'home.whitelist' | transloco }}
+        </a>
+      </div>
+    </div>
+
+    <div class="hero-bottom" aria-hidden="true">
+      <span>{{ 'home.heroBottom' | transloco }}</span>
+      <span class="hero-line"></span>
+    </div>
+  </section>
+
+  @if (activeAnnouncements().length) {
+    <section class="home-announcements" [attr.aria-label]="'home.announcements' | transloco">
+      @for (announcement of activeAnnouncements(); track announcement.id) {
+        <article class="home-announcement"><span class="home-announcement__mark">N</span><div><span class="section-label">NIGHTMARE NOTICE</span><h2>{{ announcement.title }}</h2><p>{{ announcement.message }}</p></div>@if (announcement.dismissible) {<button type="button" class="home-announcement__dismiss" (click)="dismissAnnouncement(announcement.id)" aria-label="Dismiss announcement">×</button>}</article>
+      }
+    </section>
+  }
+
+  <section class="discord-server-status section-container" aria-labelledby="discord-status-title">
+    <div class="discord-server-status__content"><span class="section-label">{{ 'discord.serverLabel' | transloco }}</span><h2 id="discord-status-title">{{ discord.server().serverName }}</h2><p>{{ 'discord.serverDescription' | transloco }}</p><div class="discord-server-status__meta"><span class="status-tag warn">{{ 'discord.notConnected' | transloco }}</span><span>{{ 'discord.membersUnavailable' | transloco }}</span><span>{{ 'discord.updatedUnavailable' | transloco }}</span></div><button class="btn btn-outline" type="button" disabled [attr.title]="'discord.inviteMissing' | transloco">{{ 'discord.joinUnavailable' | transloco }}</button></div>
+  </section>
+
+  <section class="experience section-container" id="experience" aria-labelledby="experience-title">
+    <div class="section-heading">
+      <span class="section-label">{{ 'home.experienceLabel' | transloco }}</span>
+      <h2 id="experience-title">{{ 'home.experienceTitle' | transloco }}</h2>
+      <p>{{ 'home.experienceDescription' | transloco }}</p>
+    </div>
+
+    <div class="feature-grid">
+      <article class="feature-card">
+        <span class="feature-number">01</span>
+        <h3>{{ 'home.feature1Title' | transloco }}</h3>
+        <p>{{ 'home.feature1Description' | transloco }}</p>
+      </article>
+
+      <article class="feature-card">
+        <span class="feature-number">02</span>
+        <h3>{{ 'home.feature2Title' | transloco }}</h3>
+        <p>{{ 'home.feature2Description' | transloco }}</p>
+      </article>
+
+      <article class="feature-card">
+        <span class="feature-number">03</span>
+        <h3>{{ 'home.feature3Title' | transloco }}</h3>
+        <p>{{ 'home.feature3Description' | transloco }}</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="public-guide section-container" aria-labelledby="public-guide-title">
+    <div class="section-heading">
+      <span class="section-label">{{ 'home.guideLabel' | transloco }}</span>
+      <h2 id="public-guide-title">{{ 'home.guideTitle' | transloco }}</h2>
+      <p>{{ 'home.guideDescription' | transloco }}</p>
+    </div>
+
+    <div class="public-guide__links">
+      <a class="public-guide__link" routerLink="/rules"><span class="feature-number">01</span><strong>{{ 'home.guideRules' | transloco }}</strong><span aria-hidden="true">→</span></a>
+      <a class="public-guide__link" routerLink="/news"><span class="feature-number">02</span><strong>{{ 'home.guideNews' | transloco }}</strong><span aria-hidden="true">→</span></a>
+      <a class="public-guide__link" routerLink="/shop"><span class="feature-number">03</span><strong>{{ 'home.guideShop' | transloco }}</strong><span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="community" id="community" aria-labelledby="community-title">
+    <div class="community-content">
+      <span class="section-label">{{ 'home.communityLabel' | transloco }}</span>
+      <h2 id="community-title">{{ 'home.communityTitle' | transloco }}</h2>
+      <p>{{ 'home.communityDescription' | transloco }}</p>
+
+      <button
+        class="btn btn-primary community__invite"
+        type="button"
+        disabled
+        [attr.title]="'community.inviteComingSoon' | transloco"
+      >
+        {{ 'community.inviteComingSoon' | transloco }}
+      </button>
+    </div>
+  </section>
+</main>

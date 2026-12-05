@@ -1,0 +1,88 @@
+{
+  "nav": {
+    "home": "الرئيسية",
+    "concept": "فكرة السيرفر",
+    "rules": "القوانين",
+    "shop": "المتجر",
+    "news": "الأخبار",
+    "playerHub": "حساب اللاعب",
+    "admin": "لوحة الإدارة",
+    "login": "تسجيل الدخول عبر ديسكورد",
+    "experience": "التجربة",
+    "community": "المجتمع",
+    "mainLabel": "التنقل الرئيسي",
+    "mobileLabel": "قائمة التنقل",
+    "toggleMenu": "فتح أو إغلاق قائمة التنقل",
+    "activities": "الأنشطة",
+    "whitelist": "الوايت ليست",
+    "cart": "السلة",
+    "loginShort": "دخول",
+    "settings": "الإعدادات",
+    "notifications": "الإشعارات",
+    "viewAll": "عرض الكل",
+    "noNotifications": "لا توجد إشعارات غير مقروءة",
+    "playerHubShort": "المركز",
+    "adminShort": "الإدارة"
+  },
+  "home": {
+    "welcome": "أهلاً بك في نايت مير آر بي",
+    "subtitle": "قصتك. مدينتك. قوانينك.",
+    "description": "ادخل عالماً من تقمص الأدوار الواقعي والقصص الفريدة والتجارب التي لا تُنسى.",
+    "join": "انضم إلى مجتمعنا",
+    "whitelist": "تقديم طلب وايت ليست",
+    "label": "المدينة بانتظارك",
+    "explore": "اكتشف المدينة",
+    "heroBottom": "هنا تبدأ قصتك",
+    "experienceLabel": "التجربة",
+    "experienceTitle": "أكثر من مجرد لعبة",
+    "experienceDescription": "ادخل عالماً لكل قرار فيه أهمية ولكل لاعب قصة يرويها.",
+    "feature1Title": "رول بلاي واقعي",
+    "feature1Description": "أنشئ شخصيتك وابنِ علاقاتك واصنع قصتك الخاصة.",
+    "feature2Title": "مجتمع حي",
+    "feature2Description": "تعرّف على لاعبين آخرين وكن جزءاً من مجتمع رول بلاي متنامٍ.",
+    "feature3Title": "رحلتك الخاصة",
+    "feature3Description": "اكتشف الفرص واتخذ قراراتك وتعرّف على ما تقدمه المدينة.",
+    "communityLabel": "انضم إلى المجتمع",
+    "communityTitle": "قصتك تبدأ من هنا",
+    "communityDescription": "تواصل مع مجتمعنا واستعد لدخول عالم NIGHTMARE RP.",
+    "announcements": "الإعلانات",
+    "noticeLabel": "إشعار نايت مير",
+    "guideLabel": "اكتشف المدينة",
+    "guideTitle": "كل ما تحتاجه لتبدأ قصتك",
+    "guideDescription": "تعرّف على القوانين وآخر الأخبار والمتجر قبل خطوتك الأولى.",
+    "guideRules": "اقرأ قوانين المدينة",
+    "guideNews": "شاهد أخبار المجتمع",
+    "guideShop": "زيارة متجر المدينة"
+  },
+  "common": {
+    "language": "اللغة",
+    "dismiss": "إغلاق",
+    "loading": "جاري التحميل...",
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "confirm": "تأكيد",
+    "back": "رجوع"
+  },
+  "auth": {
+    "discordComingSoon": "سيتم ربط تسجيل الدخول عبر ديسكورد في مرحلة لاحقة."
+  },
+  "community": {
+    "inviteComingSoon": "دعوة ديسكورد قريباً"
+  },
+  "discord": {
+    "serverLabel": "انضم إلى المجتمع",
+    "serverDescription": "ستظهر تفاصيل سيرفر ديسكورد عند إعداد التكامل الرسمي.",
+    "notConnected": "غير متصل",
+    "membersUnavailable": "عدد الأعضاء غير متاح",
+    "updatedUnavailable": "تاريخ آخر تحديث غير متاح",
+    "joinUnavailable": "الانضمام إلى ديسكورد غير متاح",
+    "inviteMissing": "لم يتم إعداد رابط دعوة ديسكورد الرسمي بعد."
+  },
+  "footer": {
+    "description": "قصتك. مدينتك. قوانينك. مجتمع رول بلاي لتجارب لا تُنسى.",
+    "navigationLabel": "روابط التذييل",
+    "homeLabel": "الصفحة الرئيسية لنايت مير آر بي",
+    "rights": "جميع الحقوق محفوظة.",
+    "communityNote": "سيتم إعداد روابط المجتمع قريباً."
+  }
+}
