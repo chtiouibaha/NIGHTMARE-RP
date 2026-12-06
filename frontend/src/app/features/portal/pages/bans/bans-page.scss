@@ -1,0 +1,10 @@
+// Styles used only by the ban management page (/admin/bans). Shared portal styles live in src/styles/_portal-shared.scss.
+:host {display:block}
+.bans-management {display:grid;gap:24px}
+.bans-toolbar, .ban-filters, .unban-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bans-toolbar p {margin:6px 0 0;font-size:12px}
+.bans-toolbar .search-input {max-width:360px}
+.ban-filters select, .unban-toolbar select {min-height:42px;padding:0 12px;background:#090909;border:1px solid var(--color-border);border-radius:var(--radius-md);color:var(--color-text);font-size:12px}
+.ban-table, .unban-table {min-width:980px}
+.ban-table td:first-child, .unban-table td:first-child {display:flex;flex-direction:column;gap:3px}
+.ban-table td:first-child small, .unban-table td:first-child small {color:var(--color-text-muted);font-size:10px}
