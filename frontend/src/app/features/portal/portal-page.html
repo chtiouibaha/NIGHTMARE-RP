@@ -80,27 +80,7 @@
       }
 
           @case ('login') {
-        <div class="auth-wrap">
-          <article class="panel auth-card">
-            <div class="discord-mark">◎</div>
-            <span class="eyebrow">{{ tr('PLAYER ACCOUNT', 'حساب اللاعب') }}</span>
-            <h2>{{ tr('Sign in to NIGHTMARE', 'تسجيل الدخول إلى نايت مير') }}</h2>
-            <p>{{ tr('Use Discord to access your player hub, whitelist application and purchase history.', 'استخدم ديسكورد للوصول إلى حساب اللاعب وطلبات الوايت ليست وسجل المشتريات.') }}</p>
-            <a class="btn btn-primary full" [href]="discordLoginUrl">{{ tr('Continue with Discord', 'المتابعة عبر ديسكورد') }}</a>
-            <div class="auth-preview-controls">
-              <span>{{ tr('Preview interface states', 'معاينة حالات الواجهة') }}</span>
-              <button type="button" (click)="setAuthState('loading')">{{ tr('Loading', 'تحميل') }}</button>
-              <button type="button" (click)="setAuthState('error')">{{ tr('Error', 'خطأ') }}</button>
-              <button type="button" (click)="setAuthState('denied')">{{ tr('Access denied', 'رفض الوصول') }}</button>
-              <button type="button" (click)="setAuthState('unverified')">{{ tr('Not a member', 'ليس عضواً') }}</button>
-            </div>
-            @if (authState() === 'loading') { <div class="auth-state"><span class="spinner"></span>{{ tr('Checking Discord connection… (preview)', 'جارٍ التحقق من اتصال ديسكورد… (معاينة)') }}</div> }
-            @if (authState() === 'error') { <div class="auth-state error-state">{{ tr('Unable to connect to Discord. OAuth2 is not configured.', 'تعذر الاتصال بديسكورد. لم يتم إعداد OAuth2.') }}</div> }
-            @if (authState() === 'denied') { <div class="auth-state error-state">{{ tr('Access denied. This is a demonstration state only.', 'تم رفض الوصول. هذه حالة توضيحية فقط.') }}</div> }
-            @if (authState() === 'unverified') { <div class="auth-state warn-state">{{ tr('Guild membership could not be verified because Discord is not connected.', 'تعذر التحقق من عضوية السيرفر لأن ديسكورد غير متصل.') }}</div> }
-            <p class="fine-print">{{ tr('Use the TEST LOGIN switcher in the top navigation to sign in with local sample accounts and test roles.', 'استخدم زر TEST LOGIN في الشريط العلوي للدخول بحسابات تجريبية محلية واختبار الأدوار.') }}</p>
-          </article>
-        </div>
+        <nr-login-page />
       }
 
             @case ('whitelist') {

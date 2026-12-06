@@ -1,0 +1,16 @@
+// Styles used only by the login page (/login). Shared portal styles live in src/styles/_portal-shared.scss.
+:host {display:block}
+.auth-wrap {max-width:520px;margin:0 auto}
+.auth-card {text-align:center;padding:42px}
+.auth-card .discord-mark {width:64px;height:64px;margin:0 auto 22px;border-radius:20px;display:grid;place-items:center;background:#5865f2;color:white;font-size:36px}
+.auth-card p {font-size:14px}
+.auth-card .fine-print {margin-top:22px}
+.auth-preview-controls {display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:20px}
+.auth-preview-controls span {width:100%;font-size:10px;color:var(--color-text-muted)}
+.auth-preview-controls button {background:#0a0a0a;border:1px solid var(--color-border);border-radius:7px;padding:7px 9px;color:var(--color-text-secondary);font-size:10px}
+.auth-preview-controls button:hover {border-color:var(--color-accent);color:#fff}
+.auth-state {margin-top:14px;padding:12px;border-radius:9px;background:rgba(59, 130, 246, 0.1);color:#93c5fd;font-size:12px}
+.auth-state.error-state {background:rgba(239, 68, 68, 0.1);color:#fca5a5}
+.auth-state.warn-state {background:rgba(245, 158, 11, 0.1);color:#fcd34d}
+// Also in _portal-shared.scss. Repeated here so the login card still gets 20px padding on small screens (it did before the move).
+@media (max-width: 520px) {.panel {padding:20px}}

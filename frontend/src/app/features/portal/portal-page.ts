@@ -20,6 +20,7 @@ import { PublicArticle } from './pages/news/public-article';
 import { NewsPage } from './pages/news/news-page';
 import { NewsDetailPage } from './pages/news/news-detail-page';
 import { AuditPage } from './pages/audit/audit-page';
+import { LoginPage } from './pages/login/login-page';
 
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
@@ -118,7 +119,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -134,7 +135,6 @@ export class PortalPage {
   private readonly modal = inject(DemoModalService);
   private readonly http = inject(HttpClient);
   readonly session = inject(SessionService);
-  readonly discordLoginUrl = `${API_URL}/auth/discord`;
   readonly sendingApplication = signal(false);
 
   readonly page = signal<PageKey>((this.route.snapshot.data['page'] as PageKey) || 'concept');
@@ -181,7 +181,6 @@ export class PortalPage {
   readonly selectedUnbanRequest = signal<DemoUnbanRequest | null>(null);
   readonly banReviewReason = signal('');
   readonly submitting = signal(false);
-  readonly authState = signal<'idle' | 'loading' | 'error' | 'denied' | 'unverified'>('idle');
   readonly ticketMode = signal<'player' | 'staff'>('player');
   readonly ticketSearch = signal('');
   readonly ticketStatusFilter = signal<'all' | DemoTicketStatus>('all');
@@ -1069,10 +1068,6 @@ export class PortalPage {
           this.modal.open({ title: this.tr('Application not sent', 'لم يتم إرسال الطلب'), message, tone: 'warning' });
         }
       });
-  }
-
-  setAuthState(state: 'loading' | 'error' | 'denied' | 'unverified'): void {
-    this.authState.set(state);
   }
 
   demoAction(label: string): void {
