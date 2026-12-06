@@ -83,3 +83,19 @@ export const reviewApplication = async (
 
   return reviewed;
 };
+
+export const isOwnApplication = async (
+  applicationId: string,
+  userId: string
+): Promise<boolean> => {
+  if (!mongoose.isValidObjectId(applicationId)) {
+    return false;
+  }
+
+  const match = await WhitelistApplication.exists({
+    _id: applicationId,
+    userId
+  });
+
+  return match !== null;
+};

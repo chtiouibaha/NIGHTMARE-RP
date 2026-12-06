@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   listApplications,
   reviewApplication,
+  isOwnApplication,
   type Decision
 } from "../services/review.service.js";
 
@@ -45,6 +46,14 @@ export const decideApplication =
         res.status(400).json({
           success: false,
           message: "Review notes are required to reject (1000 characters maximum)."
+        });
+        return;
+      }
+
+      if (await isOwnApplication(String(req.params.id), reviewerId)) {
+        res.status(403).json({
+          success: false,
+          message: "You cannot review your own application."
         });
         return;
       }

@@ -752,7 +752,7 @@ export class PortalPage {
           this.session.load();
           this.modal.open({ title: `Application ${decision.toLowerCase()}`, message: 'The decision was saved.', tone: 'success' });
         },
-        error: () => this.modal.open({ title: 'Decision not saved', message: 'Log in again, refresh the page and retry.', tone: 'warning' })
+                error: (error: HttpErrorResponse) => this.modal.open({ title: 'Decision not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
       });
   }
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
