@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoOrder, DemoPayment, DemoPaymentMethod, DemoPlayer, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
+import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoPlayer, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
 import { LanguageService } from '../../core/i18n/language.service';
 import { AdminPageKey, DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
 import { DemoModalService } from '../../core/ui/demo-modal.service';
@@ -227,8 +227,6 @@ export class PortalPage {
   readonly ticketAssignee = signal('');
   readonly ticketForm = this.fb.group({ subject: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]], category: ['General Support' as DemoTicketCategory, Validators.required], priority: ['Normal' as DemoTicketPriority, Validators.required], description: ['', [Validators.required, Validators.minLength(20), Validators.maxLength(4000)]] });
   readonly discordAccountStatus = computed(() => this.discord.accountStatus(this.auth.currentAccount()));
-  readonly selectedOrder = signal<DemoOrder | null>(null);
-  readonly selectedPayment = signal<DemoPayment | null>(null);
   readonly fivemPlayerSearch = signal('');
   readonly fivemPlayerStatus = signal<'all' | DemoFiveMOnlinePlayer['status']>('all');
   readonly fivemResourceSearch = signal('');
@@ -256,7 +254,7 @@ export class PortalPage {
     displayName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(40)]],
     language: ['en' as 'en' | 'ar', Validators.required],
     density: ['comfortable' as 'comfortable' | 'compact', Validators.required],
-    ticketUpdates: [true], ticketReplies: [true], orderUpdates: [true], paymentUpdates: [true], accountNotifications: [true], discordDemoNotifications: [true]
+    ticketUpdates: [true], ticketReplies: [true], accountNotifications: [true], discordDemoNotifications: [true]
   });
   readonly settingsSaved = signal(false);
 
@@ -290,9 +288,6 @@ export class PortalPage {
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
-  readonly myOrders = computed(() => { const account = this.auth.currentAccount(); return account ? this.store.orders().filter(order => order.customerPlayerId === account.id) : []; });
-  readonly orderNotifications = computed(() => this.store.getVisibleNotifications().filter(notification => !!notification.orderId));
-  readonly myPayments = computed(() => { const account = this.auth.currentAccount(); return account ? this.store.getVisiblePayments(account).filter(payment => payment.customerPlayerId === account.id) : []; });
   readonly selectedNews = signal<DemoNewsArticle | null>(null);
   readonly newsEditorMode = signal<'create' | 'edit'>('create');
   readonly newsPreview = signal(false);
@@ -355,7 +350,7 @@ export class PortalPage {
   readonly notificationSearch = signal('');
   readonly notificationReadFilter = signal<'all' | 'unread' | 'read'>('all');
   readonly notificationCategoryFilter = signal<'all' | import('../../core/data/demo-store').DemoNotificationCategory>('all');
-  readonly notificationCategories = ['Account', 'Security', 'Whitelist', 'Applications', 'Bans', 'Support Tickets', 'Shop and Orders', 'Payments', 'Announcements', 'Server Status', 'System'] as const;
+  readonly notificationCategories = ['Account', 'Security', 'Whitelist', 'Applications', 'Bans', 'Support Tickets', 'Announcements', 'Server Status', 'System'] as const;
   readonly filteredNotifications = computed(() => {
     const query = this.notificationSearch().trim().toLowerCase();
     const read = this.notificationReadFilter();
@@ -484,7 +479,7 @@ export class PortalPage {
     const values = this.settingsForm.getRawValue();
     this.modal.open({ title: this.tr('Save account settings', 'حفظ إعدادات الحساب'), message: this.tr('Apply these supported local preferences to your demo account?', 'هل تريد تطبيق هذه الإعدادات المحلية المدعومة على حسابك التجريبي؟'), tone: 'warning', confirmLabel: this.tr('Save settings', 'حفظ الإعدادات'), onConfirm: () => {
       const previousName = account.name;
-      if (!this.store.updateUserPreferences({ language: values.language as 'en' | 'ar', density: values.density as 'comfortable' | 'compact', notifications: { ticketUpdates: !!values.ticketUpdates, ticketReplies: !!values.ticketReplies, orderUpdates: !!values.orderUpdates, paymentUpdates: !!values.paymentUpdates, accountNotifications: !!values.accountNotifications, discordDemoNotifications: !!values.discordDemoNotifications } }) || !this.auth.updateCurrentDisplayName(values.displayName ?? '')) return;
+      if (!this.store.updateUserPreferences({ language: values.language as 'en' | 'ar', density: values.density as 'comfortable' | 'compact', notifications: { ticketUpdates: !!values.ticketUpdates, ticketReplies: !!values.ticketReplies, accountNotifications: !!values.accountNotifications, discordDemoNotifications: !!values.discordDemoNotifications } }) || !this.auth.updateCurrentDisplayName(values.displayName ?? '')) return;
       if (previousName !== this.auth.currentAccount()?.name) this.store.recordAudit({ actorName: this.auth.currentAccount()?.name ?? previousName, actorRole: account.role, actionType: 'Display name changed', targetType: 'Account', targetId: account.id, description: 'Updated the local display name', previousValues: { displayName: previousName }, newValues: { displayName: this.auth.currentAccount()?.name }, status: 'Success' });
       this.language.setLanguage(values.language as 'en' | 'ar');
       this.applyDensity(values.density as 'comfortable' | 'compact');
@@ -520,10 +515,6 @@ export class PortalPage {
   }
 
   setSearch(value: string): void { this.searchTerm.set(value); }
-  openPayment(payment: DemoPayment): void { this.selectedPayment.set(this.store.getPayment(payment.id)); }
-  paymentMethodLabel(method: DemoPaymentMethod): string { return method === 'card-demo' ? this.tr('Card Payment (Demo)', 'دفع بالبطاقة (تجريبي)') : this.tr('PayPal (Demo)', 'باي بال (تجريبي)'); }
-  openOrder(order: DemoOrder): void { this.selectedOrder.set(this.store.getOrder(order.id)); }
-  closeOrder(): void { this.selectedOrder.set(null); }
   setPlayerSearch(value: string): void { this.playerSearch.set(value); this.playerPage.set(1); }
   setPlayerWhitelistFilter(value: string): void { this.playerWhitelistFilter.set(value as 'all' | PlayerWhitelistStatus); this.playerPage.set(1); }
   setPlayerStatusFilter(value: string): void { this.playerStatusFilter.set(value as 'all' | PlayerAccountStatus); this.playerPage.set(1); }

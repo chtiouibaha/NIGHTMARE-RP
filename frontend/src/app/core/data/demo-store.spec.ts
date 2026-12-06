@@ -205,9 +205,9 @@ describe('DemoStore user preferences', () => {
     const auth = TestBed.inject(DemoAuthService);
     const store = TestBed.inject(DemoStore);
     auth.login(auth.accounts.find(account => account.id === 'citizen-01')!);
-    expect(store.updateUserPreferences({ density: 'compact', language: 'ar', notifications: { orderUpdates: false } })).toBe(true);
+    expect(store.updateUserPreferences({ density: 'compact', language: 'ar', notifications: { ticketReplies: false } })).toBe(true);
     expect(store.getUserPreferences()?.density).toBe('compact');
-    expect(store.getUserPreferences()?.notifications.orderUpdates).toBe(false);
+    expect(store.getUserPreferences()?.notifications.ticketReplies).toBe(false);
     expect(JSON.parse(localStorage.getItem('nightmare-rp.local-demo-user-preferences')!)['citizen-01'].density).toBe('compact');
     expect(store.auditEvents().some(event => event.actionType === 'User settings updated')).toBe(true);
     auth.login(auth.accounts.find(account => account.id === 'citizen-02')!);
@@ -235,8 +235,8 @@ describe('DemoStore notifications center', () => {
     const auth = TestBed.inject(DemoAuthService);
     const store = TestBed.inject(DemoStore);
     auth.login(auth.accounts.find(account => account.id === 'citizen-01')!);
-    expect(store.createNotification({ category: 'Account', type: 'Order status', title: 'Welcome', message: 'Account notice', sourceId: 'notice-1' })).toBe(true);
-    expect(store.createNotification({ category: 'Security', type: 'Order status', title: 'Security', message: 'Security notice', sourceId: 'notice-2' })).toBe(true);
+    expect(store.createNotification({ category: 'Account', type: 'Ban status', title: 'Welcome', message: 'Account notice', sourceId: 'notice-1' })).toBe(true);
+    expect(store.createNotification({ category: 'Security', type: 'Ban status', title: 'Security', message: 'Security notice', sourceId: 'notice-2' })).toBe(true);
     const first = store.getVisibleNotifications()[0];
     expect(store.markNotificationRead(first.id)).toBe(true);
     expect(store.markAllNotificationsRead()).toBe(1);
@@ -253,11 +253,71 @@ describe('DemoStore notifications center', () => {
     const auth = TestBed.inject(DemoAuthService);
     const store = TestBed.inject(DemoStore);
     auth.login(auth.accounts.find(account => account.id === 'citizen-01')!);
-    store.updateUserPreferences({ notifications: { orderUpdates: false } });
-    expect(store.createNotification({ category: 'Shop and Orders', type: 'Order status', title: 'Order', message: 'Should be suppressed', sourceId: 'order-1' })).toBe(true);
+    store.updateUserPreferences({ notifications: { discordDemoNotifications: false } });
+    expect(store.createNotification({ category: 'Server Status', type: 'Ban status', title: 'Order', message: 'Should be suppressed', sourceId: 'order-1' })).toBe(true);
     expect(store.getVisibleNotifications()).toEqual([]);
-    expect(store.createNotification({ category: 'Security', type: 'Order status', title: 'Security', message: 'Essential notice', sourceId: 'security-1' })).toBe(true);
+    expect(store.createNotification({ category: 'Security', type: 'Ban status', title: 'Security', message: 'Essential notice', sourceId: 'security-1' })).toBe(true);
     expect(store.getVisibleNotifications()).toHaveLength(1);
     expect(JSON.parse(localStorage.getItem('nightmare-rp.local-demo-notifications')!)).toHaveLength(1);
+  });
+});
+
+describe('DemoStore retired demo orders and payments', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({ providers: [DemoAuthService, DemoStore] });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('removes only the two exact retired keys on load and leaves the real cart untouched', () => {
+    const cart = JSON.stringify([{ slug: 'vip', quantity: 2 }]);
+    localStorage.setItem('nightmare-rp.local-demo-orders', '[{"id":"ORD-1"}]');
+    localStorage.setItem('nightmare-rp.local-demo-payments', '[{"id":"PAY-1"}]');
+    localStorage.setItem('nightmare-rp.cart.v1', cart);
+    localStorage.setItem('nightmare-rp.local-demo-orders-backup', 'keep');
+    localStorage.setItem('nightmare-rp.local-demo-tickets', '[]');
+    TestBed.inject(DemoStore);
+    expect(localStorage.getItem('nightmare-rp.local-demo-orders')).toBeNull();
+    expect(localStorage.getItem('nightmare-rp.local-demo-payments')).toBeNull();
+    expect(localStorage.getItem('nightmare-rp.cart.v1')).toBe(cart);
+    expect(localStorage.getItem('nightmare-rp.local-demo-orders-backup')).toBe('keep');
+    expect(localStorage.getItem('nightmare-rp.local-demo-tickets')).toBe('[]');
+  });
+
+  it('starts normally when storage throws during the clean-up', () => {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('blocked'); });
+    expect(() => TestBed.inject(DemoStore)).not.toThrow();
+  });
+
+  it('drops old order and payment notifications and keeps the others', () => {
+    localStorage.setItem('nightmare-rp.local-demo-notifications', JSON.stringify([
+      { id: 'n-order', recipientAccountId: 'citizen-01', orderId: 'ORD-1', category: 'Shop and Orders', type: 'Order created', title: 'Order', message: 'Old order', createdAt: '2026-11-01T00:00:00.000Z', read: false },
+      { id: 'n-pay', recipientAccountId: 'citizen-01', paymentId: 'PAY-1', type: 'Payment succeeded', title: 'Payment', message: 'Old payment', createdAt: '2026-11-01T00:00:00.000Z', read: false },
+      { id: 'n-ban', recipientAccountId: 'citizen-01', category: 'Bans', type: 'Ban status', title: 'Ban', message: 'Kept', createdAt: '2026-11-02T00:00:00.000Z', read: false }
+    ]));
+    const store = TestBed.inject(DemoStore);
+    expect(store.notifications().map(item => item.id)).toEqual(['n-ban']);
+    expect(JSON.parse(localStorage.getItem('nightmare-rp.local-demo-notifications')!).map((item: { id: string }) => item.id)).toEqual(['n-ban']);
+  });
+
+  it('reads old saved preferences safely and ignores the retired and unknown keys', () => {
+    localStorage.setItem('nightmare-rp.local-demo-user-preferences', JSON.stringify({
+      'citizen-01': { theme: 'dark', density: 'compact', language: 'ar', extra: 'x', notifications: { ticketUpdates: true, ticketReplies: false, orderUpdates: false, paymentUpdates: false, accountNotifications: 'yes', somethingNew: true } },
+      'citizen-02': null
+    }));
+    const auth = TestBed.inject(DemoAuthService);
+    const store = TestBed.inject(DemoStore);
+    auth.login(auth.accounts.find(account => account.id === 'citizen-01')!);
+    const preferences = store.getUserPreferences()!;
+    expect(preferences.density).toBe('compact');
+    expect(preferences.language).toBe('ar');
+    expect(preferences.notifications).toEqual({ ticketUpdates: true, ticketReplies: false, accountNotifications: true, discordDemoNotifications: true });
+    expect('extra' in preferences).toBe(false);
+    expect(store.updateUserPreferences({ density: 'comfortable' })).toBe(true);
+    const saved = localStorage.getItem('nightmare-rp.local-demo-user-preferences')!;
+    expect(saved).not.toContain('orderUpdates');
+    expect(saved).not.toContain('paymentUpdates');
+    auth.login(auth.accounts.find(account => account.id === 'citizen-02')!);
+    expect(store.getUserPreferences()?.density).toBe('comfortable');
   });
 });

@@ -11,14 +11,6 @@ export interface DemoProduct {
   image?: string;
 }
 
-export type DemoOrderStatus = 'Pending' | 'Processing' | 'Completed' | 'Cancelled';
-export type DemoPaymentStatus = 'Not Paid' | 'Pending' | 'Successful (Demo)' | 'Failed (Demo)' | 'Cancelled (Demo)' | 'Refunded (Demo)';
-export interface DemoOrderItem { productId: string; productName: string; quantity: number; unitPrice: number; subtotal: number; }
-export interface DemoOrder { id: string; reference: string; customerPlayerId: string; customerDisplayName: string; customerDiscord?: string; items: DemoOrderItem[]; subtotal: number; discount: number; total: number; currency: 'USD'; status: DemoOrderStatus; paymentStatus: DemoPaymentStatus; createdAt: string; updatedAt: string; staffNotes?: string; }
-export type DemoPaymentMethod = 'card-demo' | 'paypal-demo';
-export type DemoPaymentRecordStatus = 'Pending' | 'Successful (Demo)' | 'Failed (Demo)' | 'Cancelled (Demo)';
-export interface DemoPayment { id: string; reference: string; orderId: string; customerPlayerId: string; method: DemoPaymentMethod; amount: number; currency: 'USD'; status: DemoPaymentRecordStatus; createdAt: string; updatedAt: string; failureReason?: string; }
-
 export interface DemoNewsArticle {
   id: string;
   slug: string;
@@ -93,16 +85,14 @@ export interface DemoNotification {
   id: string;
   recipientAccountId: string;
   ticketId?: string;
-  orderId?: string;
-  paymentId?: string;
   category?: DemoNotificationCategory;
-  type: 'Ticket created' | 'Ticket reply' | 'Ticket status' | 'Ticket assignment' | 'Order created' | 'Order status' | 'Order completed' | 'Order cancelled' | 'Payment succeeded' | 'Payment failed' | 'Payment cancelled' | 'Whitelist status' | 'Ban status';
+  type: 'Ticket created' | 'Ticket reply' | 'Ticket status' | 'Ticket assignment' | 'Whitelist status' | 'Ban status';
   title: string;
   message: string;
   createdAt: string;
   read: boolean;
 }
-export type DemoNotificationCategory = 'Account' | 'Security' | 'Whitelist' | 'Applications' | 'Bans' | 'Support Tickets' | 'Shop and Orders' | 'Payments' | 'Announcements' | 'Server Status' | 'System';
+export type DemoNotificationCategory = 'Account' | 'Security' | 'Whitelist' | 'Applications' | 'Bans' | 'Support Tickets' | 'Announcements' | 'Server Status' | 'System';
 
 export type PlayerWhitelistStatus = 'Whitelisted' | 'Pending' | 'Not whitelisted';
 export type PlayerAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Inactive';
@@ -181,7 +171,7 @@ export interface DemoUserPreferences {
   theme: 'dark';
   density: 'comfortable' | 'compact';
   language: 'en' | 'ar';
-  notifications: { ticketUpdates: boolean; ticketReplies: boolean; orderUpdates: boolean; paymentUpdates: boolean; accountNotifications: boolean; discordDemoNotifications: boolean };
+  notifications: { ticketUpdates: boolean; ticketReplies: boolean; accountNotifications: boolean; discordDemoNotifications: boolean };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -198,9 +188,10 @@ export class DemoStore {
   private readonly auditStorageKey = 'nightmare-rp.local-demo-audit';
   private readonly ticketStorageKey = 'nightmare-rp.local-demo-tickets';
   private readonly notificationStorageKey = 'nightmare-rp.local-demo-notifications';
-  private readonly orderStorageKey = 'nightmare-rp.local-demo-orders';
-  private readonly paymentStorageKey = 'nightmare-rp.local-demo-payments';
   private readonly userPreferencesStorageKey = 'nightmare-rp.local-demo-user-preferences';
+  // Demo orders and payments were retired: payment happens on the external store.
+  // Only these exact keys are removed on load, never by prefix (the real cart key must stay).
+  static readonly retiredStorageKeys = ['nightmare-rp.local-demo-orders', 'nightmare-rp.local-demo-payments'] as const;
 
   private readonly productState = signal<DemoProduct[]>([
     { id: 'vip', name: 'VIP Membership', category: 'Memberships', description: 'A premium supporter rank with exclusive community perks.', price: 14.99, badge: 'Popular' },
@@ -217,8 +208,6 @@ export class DemoStore {
   readonly auditEvents = signal<DemoAuditEvent[]>(this.restoreAuditEvents());
   readonly tickets = signal<DemoTicket[]>(this.restoreTickets());
   readonly notifications = signal<DemoNotification[]>(this.restoreNotifications());
-  readonly orders = signal<DemoOrder[]>(this.restoreOrders());
-  readonly payments = signal<DemoPayment[]>(this.restorePayments());
   private readonly userPreferences = signal<Record<string, DemoUserPreferences>>(this.restoreUserPreferences());
 
   readonly players = signal<DemoPlayer[]>(this.restorePlayers());
@@ -228,6 +217,23 @@ export class DemoStore {
   readonly banHistory = signal<DemoBanHistoryRecord[]>(this.restoreBanHistory());
 
   readonly whitelistStatus = signal<'Not submitted' | 'Pending review'>('Not submitted');
+
+  constructor() {
+    this.removeRetiredDemoData();
+  }
+
+  // One-time clean-up of the retired demo orders and payments. Storage can throw (privacy mode, blocked storage),
+  // so every call is guarded and a failure never stops the app from starting.
+  private removeRetiredDemoData(): void {
+    for (const key of DemoStore.retiredStorageKeys) {
+      try { localStorage.removeItem(key); } catch { /* storage unavailable: nothing to clean */ }
+    }
+    // restoreNotifications() already dropped the old order/payment notifications; save once so they leave storage too.
+    try {
+      const stored = this.restoreList<unknown>(this.notificationStorageKey, []);
+      if (stored.length !== this.notifications().length) this.saveNotifications();
+    } catch { /* storage unavailable: keep the in-memory list */ }
+  }
 
   getUserPreferences(accountId = this.auth.currentAccount()?.id): DemoUserPreferences | null {
     const account = this.auth.currentAccount();
@@ -250,24 +256,6 @@ export class DemoStore {
     this.saveUserPreferences();
     if (JSON.stringify(previous) !== JSON.stringify(next)) this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: 'User settings updated', targetType: 'Account', targetId: account.id, description: 'Updated local account preferences', previousValues: { density: previous.density, language: previous.language, notifications: previous.notifications }, newValues: { density: next.density, language: next.language, notifications: next.notifications }, status: 'Success' });
     return true;
-  }
-
-  getVisibleOrders(account = this.auth.currentAccount()): DemoOrder[] {
-    if (!account || !this.auth.canViewOwnOrders(account)) return [];
-    return this.auth.canViewStaffOrders(account) ? this.orders() : this.orders().filter(order => order.customerPlayerId === account.id);
-  }
-
-  getOrder(id: string, account = this.auth.currentAccount()): DemoOrder | null {
-    return this.getVisibleOrders(account).find(order => order.id === id) ?? null;
-  }
-
-  getVisiblePayments(account = this.auth.currentAccount()): DemoPayment[] {
-    if (!account || !this.auth.canViewOwnOrders(account)) return [];
-    return this.auth.canViewStaffOrders(account) ? this.payments() : this.payments().filter(payment => payment.customerPlayerId === account.id);
-  }
-
-  getPayment(id: string, account = this.auth.currentAccount()): DemoPayment | null {
-    return this.getVisiblePayments(account).find(payment => payment.id === id) ?? null;
   }
 
   savePlayers(players: DemoPlayer[]): void {
@@ -474,7 +462,7 @@ export class DemoStore {
 
   private addNotification(input: Omit<DemoNotification, 'id' | 'createdAt' | 'read'> & { sourceId: string }): void {
     if (!this.shouldNotify(input.recipientAccountId, input.category ?? this.inferNotificationCategory(input.type))) return;
-    const id = `${input.ticketId ?? input.orderId ?? input.paymentId ?? 'system'}:${input.recipientAccountId}:${input.type}:${input.sourceId}`;
+    const id = `${input.ticketId ?? 'system'}:${input.recipientAccountId}:${input.type}:${input.sourceId}`;
     if (this.notifications().some(item => item.id === id)) return;
     this.notifications.update(items => [{ ...input, category: input.category ?? this.inferNotificationCategory(input.type), id, createdAt: new Date().toISOString(), read: false }, ...items]);
     this.saveNotifications();
@@ -485,16 +473,12 @@ export class DemoStore {
     const preferences = this.userPreferences()[accountId] ?? this.defaultUserPreferences();
     const settings = preferences.notifications;
     if (category === 'Support Tickets') return settings.ticketUpdates || settings.ticketReplies;
-    if (category === 'Shop and Orders') return settings.orderUpdates;
-    if (category === 'Payments') return settings.paymentUpdates;
     if (category === 'Server Status') return settings.discordDemoNotifications;
     return settings.accountNotifications;
   }
 
   private inferNotificationCategory(type: DemoNotification['type']): DemoNotificationCategory {
     if (type.startsWith('Ticket')) return 'Support Tickets';
-    if (type.startsWith('Order')) return 'Shop and Orders';
-    if (type.startsWith('Payment')) return 'Payments';
     if (type === 'Whitelist status') return 'Whitelist';
     if (type === 'Ban status') return 'Bans';
     return 'System';
@@ -504,20 +488,38 @@ export class DemoStore {
   private saveNotifications(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.notificationStorageKey, JSON.stringify(this.notifications())); }
 
   private restoreTickets(): DemoTicket[] { return this.restoreList(this.ticketStorageKey, []); }
-  private restoreOrders(): DemoOrder[] { return this.restoreList(this.orderStorageKey, []); }
-  private restorePayments(): DemoPayment[] { return this.restoreList(this.paymentStorageKey, []); }
   private restoreUserPreferences(): Record<string, DemoUserPreferences> {
     if (typeof localStorage === 'undefined') return {};
     try {
-      const parsed = JSON.parse(localStorage.getItem(this.userPreferencesStorageKey) ?? '{}') as Record<string, Partial<DemoUserPreferences>>;
-      return Object.fromEntries(Object.entries(parsed).map(([id, value]) => [id, { ...this.defaultUserPreferences(), ...value, notifications: { ...this.defaultUserPreferences().notifications, ...(value.notifications ?? {}) } }]));
+      const parsed = JSON.parse(localStorage.getItem(this.userPreferencesStorageKey) ?? '{}') as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      return Object.fromEntries(Object.entries(parsed).map(([id, value]) => [id, this.readStoredPreferences(value)]));
     } catch { return {}; }
   }
-  private defaultUserPreferences(): DemoUserPreferences { return { theme: 'dark', density: 'comfortable', language: 'en', notifications: { ticketUpdates: true, ticketReplies: true, orderUpdates: true, paymentUpdates: true, accountNotifications: true, discordDemoNotifications: true } }; }
+  // Reads one saved preferences object. Only the keys this version knows are kept; unknown or old keys
+  // (for example the retired orderUpdates / paymentUpdates) are ignored, and wrong types fall back to the default.
+  private readStoredPreferences(value: unknown): DemoUserPreferences {
+    const defaults = this.defaultUserPreferences();
+    const stored = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const storedNotifications = (stored['notifications'] && typeof stored['notifications'] === 'object' ? stored['notifications'] : {}) as Record<string, unknown>;
+    const notifications = { ...defaults.notifications };
+    for (const key of Object.keys(notifications) as (keyof DemoUserPreferences['notifications'])[]) {
+      const saved = storedNotifications[key];
+      if (typeof saved === 'boolean') notifications[key] = saved;
+    }
+    return { theme: 'dark', density: stored['density'] === 'compact' ? 'compact' : 'comfortable', language: stored['language'] === 'ar' ? 'ar' : 'en', notifications };
+  }
+  private defaultUserPreferences(): DemoUserPreferences { return { theme: 'dark', density: 'comfortable', language: 'en', notifications: { ticketUpdates: true, ticketReplies: true, accountNotifications: true, discordDemoNotifications: true } }; }
   private saveUserPreferences(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.userPreferencesStorageKey, JSON.stringify(this.userPreferences())); }
   private restoreNotifications(): DemoNotification[] {
     const records = this.restoreList<DemoNotification>(this.notificationStorageKey, []);
-    return records.filter(item => !!item && typeof item.id === 'string' && typeof item.recipientAccountId === 'string' && typeof item.title === 'string' && typeof item.message === 'string').map(item => ({ ...item, category: item.category ?? this.inferNotificationCategory(item.type) }));
+    return records.filter(item => !!item && typeof item.id === 'string' && typeof item.recipientAccountId === 'string' && typeof item.title === 'string' && typeof item.message === 'string' && !this.isRetiredNotification(item)).map(item => ({ ...item, category: item.category ?? this.inferNotificationCategory(item.type) }));
+  }
+
+  // Order and payment notifications came from the retired demo checkout. They are dropped when read.
+  private isRetiredNotification(item: DemoNotification): boolean {
+    const record = item as unknown as Record<string, unknown>;
+    return /^(Order|Payment) /.test(String(record['type'])) || 'orderId' in record || 'paymentId' in record || record['category'] === 'Shop and Orders' || record['category'] === 'Payments';
   }
 
   reviewUnbanRequest(id: string, decision: 'Approved' | 'Rejected', notes: string): boolean {
