@@ -60,6 +60,14 @@ export const updatePlayerRole = async (
 
     const result = await changePlayerRole(playerId, parsed.data.role, actorId);
 
+    if (result === "not_owner") {
+      res.status(403).json({
+        success: false,
+        message: "Only the Owner can change roles."
+      });
+      return;
+    }
+
     if (result === "not_found") {
       res.status(404).json({ success: false, message: "Player not found." });
       return;

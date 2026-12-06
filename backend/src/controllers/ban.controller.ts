@@ -21,7 +21,8 @@ export const getBans = async (
 
 const createSchema = z
   .strictObject({
-    playerId: z.string().trim().min(1),
+    // A MongoDB id is 24 characters.
+    playerId: z.string().trim().min(1).max(24),
     reason: z.string().trim().min(5).max(500),
     type: z.enum(["temporary", "permanent"]),
     days: z.number().int().min(1).max(365).optional()

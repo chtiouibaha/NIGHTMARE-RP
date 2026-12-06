@@ -41,16 +41,20 @@ const userSchema = new Schema<IUser>(
       trim: true
     },
 
+    // Discord allows 32 characters; 64 keeps a safety margin
+    // while still refusing oversized values from an outside service.
     username: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
+      maxlength: 64
     },
 
     displayName: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
+      maxlength: 64
     },
 
     role: {

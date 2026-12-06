@@ -31,19 +31,24 @@ export const ASSIGNABLE_ROLES = [
 
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
-export type RoleChangeResult = "changed" | "not_found" | "protected";
+export type RoleChangeResult = "changed" | "not_found" | "protected" | "not_owner";
 
 export const changePlayerRole = async (
   playerId: string,
   role: AssignableRole,
   actorId: string
 ): Promise<RoleChangeResult> => {
+  // Only the Owner changes roles, even if a permission override would allow it.
+  // Checked first, so a non-Owner learns nothing about the target player.
+  const actor = await User.findById(actorId).select("role").lean();
+
+  if (actor?.role !== "Owner") {
+    return "not_owner";
+  }
+
   if (!mongoose.isValidObjectId(playerId)) {
     return "not_found";
   }
-
-  // The role at the time of the action, for the journal.
-  const actor = await User.findById(actorId).select("role").lean();
 
   let changed = false;
 
