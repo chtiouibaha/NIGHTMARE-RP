@@ -3,8 +3,9 @@ import { WhitelistApplication } from "../models/WhitelistApplication.js";
 
 export interface ApplicationInput {
   characterName: string;
-  backstory: string;
+  age: number;
   experience: string;
+  scenario: string;
 }
 
 // Returns null when the user is not allowed to apply.

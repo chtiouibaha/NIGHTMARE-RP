@@ -110,20 +110,70 @@
         </div>
       }
 
-      @case ('whitelist') {
+            @case ('whitelist') {
         <div class="form-layout">
-          <aside class="panel form-aside"><span class="eyebrow">{{ tr('APPLICATION GUIDE', 'دليل التقديم') }}</span><h2>{{ tr('Before you apply', 'قبل التقديم') }}</h2><ul class="check-list"><li>{{ tr('Use accurate character information.', 'استخدم معلومات دقيقة عن شخصيتك.') }}</li><li>{{ tr('Answer scenario questions in your own words.', 'أجب عن أسئلة السيناريو بأسلوبك.') }}</li><li>{{ tr('Applications are reviewed by the staff team.', 'تتم مراجعة الطلبات من فريق الإدارة.') }}</li></ul><div class="mini-status"><span>{{ tr('Your current status', 'حالتك الحالية') }}</span><strong>{{ auth.currentAccount() ? (auth.currentAccount()!.whitelist ? tr('Whitelisted', 'مقبول') : tr('Not whitelisted', 'غير مقبول')) : store.whitelistStatus() }}</strong></div>
-            <div class="history-preview"><strong>{{ tr('Application history', 'سجل الطلبات') }}</strong><div><span>APP-2031</span><b>{{ tr('Pending review', 'قيد المراجعة') }}</b></div><div><span>APP-1984</span><b>{{ tr('Modification requested', 'مطلوب تعديل') }}</b></div></div>
-            <p class="fine-print">{{ tr('Demo form only. Your submission is not sent to a server.', 'نموذج تجريبي فقط. لن يتم إرسال طلبك إلى أي خادم.') }}</p></aside>
+          <aside class="panel form-aside">
+            <span class="eyebrow">{{ tr('APPLICATION GUIDE', 'دليل التقديم') }}</span>
+            <h2>{{ tr('Before you apply', 'قبل التقديم') }}</h2>
+            <ul class="check-list">
+              <li>{{ tr('Use accurate character information.', 'استخدم معلومات دقيقة عن شخصيتك.') }}</li>
+              <li>{{ tr('Answer scenario questions in your own words.', 'أجب عن أسئلة السيناريو بأسلوبك.') }}</li>
+              <li>{{ tr('Applications are reviewed by the staff team.', 'تتم مراجعة الطلبات من فريق الإدارة.') }}</li>
+            </ul>
+            <div class="mini-status">
+              <span>{{ tr('Your current status', 'حالتك الحالية') }}</span>
+              <strong>
+                @switch (session.user()?.whitelistStatus) {
+                  @case ('approved') { {{ tr('Whitelisted', 'مقبول') }} }
+                  @case ('pending') { {{ tr('Pending review', 'قيد المراجعة') }} }
+                  @case ('rejected') { {{ tr('Rejected', 'مرفوض') }} }
+                  @case ('not_applied') { {{ tr('Not applied', 'لم يتم التقديم') }} }
+                  @default { {{ tr('Not logged in', 'غير مسجل الدخول') }} }
+                }
+              </strong>
+            </div>
+          </aside>
+                    @if (!session.user()) {
+            <div class="panel form-card">
+              <h2>{{ tr('Log in to apply', 'سجل الدخول للتقديم') }}</h2>
+              <a class="btn btn-primary" routerLink="/login">{{ tr('Log in with Discord', 'الدخول عبر ديسكورد') }}</a>
+            </div>
+          } @else if (session.user()?.whitelistStatus === 'pending') {
+            <div class="panel form-card">
+              <h2>{{ tr('Pending review', 'قيد المراجعة') }}</h2>
+              <p>{{ tr('Your application is waiting for staff review.', 'طلبك في انتظار مراجعة الإدارة.') }}</p>
+            </div>
+          } @else if (session.user()?.whitelistStatus === 'approved') {
+            <div class="panel form-card">
+              <h2>{{ tr('Approved', 'مقبول') }}</h2>
+              <p>{{ tr('You are whitelisted. Welcome to the city.', 'تم قبولك. مرحباً بك في المدينة.') }}</p>
+            </div>
+          } @else {
           <form class="panel form-card" [formGroup]="whitelistForm" (ngSubmit)="submitWhitelist()">
-            <div class="form-heading"><span class="eyebrow">{{ tr('STEP 01 · YOUR DETAILS', 'الخطوة 01 · بياناتك') }}</span><h2>{{ tr('Citizen application', 'طلب مواطن') }}</h2></div>
-            <label>{{ tr('Character full name', 'الاسم الكامل للشخصية') }}<input formControlName="characterName" placeholder="e.g. Alex Morgan"><small class="error" *ngIf="whitelistForm.controls.characterName.touched && whitelistForm.controls.characterName.invalid">{{ tr('Enter at least 3 characters.', 'أدخل 3 أحرف على الأقل.') }}</small></label>
-            <div class="form-row"><label>{{ tr('Your age', 'عمرك') }}<input type="number" formControlName="age" placeholder="18"></label><label>{{ tr('Discord username', 'اسم ديسكورد') }}<input formControlName="discord" placeholder="username"></label></div>
-            <label>{{ tr('Roleplay experience', 'خبرتك في الرول بلاي') }}<textarea rows="4" formControlName="experience" placeholder="Tell us about your roleplay experience..."></textarea></label>
-            <label>{{ tr('Scenario: how would you handle a difficult roleplay situation?', 'سيناريو: كيف ستتعامل مع موقف صعب في الرول بلاي؟') }}<textarea rows="5" formControlName="scenario" placeholder="Explain your approach..."></textarea></label>
+            <div class="form-heading">
+              <span class="eyebrow">{{ tr('STEP 01 · YOUR DETAILS', 'الخطوة 01 · بياناتك') }}</span>
+              <h2>{{ tr('Citizen application', 'طلب مواطن') }}</h2>
+            </div>
+            <label>{{ tr('Character full name', 'الاسم الكامل للشخصية') }}
+              <input formControlName="characterName" maxlength="50" placeholder="e.g. Alex Morgan">
+              <small class="error" *ngIf="whitelistForm.controls.characterName.touched && whitelistForm.controls.characterName.invalid">{{ tr('Enter at least 3 characters.', 'أدخل 3 أحرف على الأقل.') }}</small>
+            </label>
+            <label>{{ tr('Your age', 'عمرك') }}
+              <input type="number" formControlName="age" placeholder="18">
+              <small class="error" *ngIf="whitelistForm.controls.age.touched && whitelistForm.controls.age.invalid">{{ tr('Age must be between 18 and 99.', 'يجب أن يكون العمر بين 18 و99.') }}</small>
+            </label>
+            <label>{{ tr('Roleplay experience', 'خبرتك في الرول بلاي') }}
+              <textarea rows="4" formControlName="experience" maxlength="1000" placeholder="Tell us about your roleplay experience..."></textarea>
+              <small class="error" *ngIf="whitelistForm.controls.experience.touched && whitelistForm.controls.experience.invalid">{{ tr('Enter at least 30 characters.', 'أدخل 30 حرفاً على الأقل.') }}</small>
+            </label>
+            <label>{{ tr('Scenario: how would you handle a difficult roleplay situation?', 'سيناريو: كيف ستتعامل مع موقف صعب في الرول بلاي؟') }}
+              <textarea rows="5" formControlName="scenario" maxlength="3000" placeholder="Explain your approach..."></textarea>
+              <small class="error" *ngIf="whitelistForm.controls.scenario.touched && whitelistForm.controls.scenario.invalid">{{ tr('Enter at least 50 characters.', 'أدخل 50 حرفاً على الأقل.') }}</small>
+            </label>
             <label class="check-label"><input type="checkbox" formControlName="agree"><span>{{ tr('I have read and agree to follow the server rules.', 'قرأت قوانين السيرفر وأوافق على الالتزام بها.') }}</span></label>
-            <button class="btn btn-primary" type="submit">{{ tr('Submit demo application', 'إرسال طلب تجريبي') }}</button>
+            <button class="btn btn-primary" type="submit" [disabled]="sendingApplication()">{{ tr('Submit application', 'إرسال الطلب') }}</button>
           </form>
+        }
         </div>
       }
 

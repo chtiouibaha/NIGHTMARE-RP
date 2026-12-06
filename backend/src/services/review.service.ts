@@ -18,8 +18,9 @@ export const listPendingApplications = async () => {
     username: application.userId?.username ?? null,
     displayName: application.userId?.displayName ?? null,
     characterName: application.characterName,
-    backstory: application.backstory,
+    age: application.age,
     experience: application.experience,
+    scenario: application.scenario,
     createdAt: application.createdAt
   }));
 };

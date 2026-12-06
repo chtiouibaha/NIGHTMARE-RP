@@ -5,8 +5,10 @@ import { submitApplication } from "../services/whitelist.service.js";
 
 const applicationSchema = z.strictObject({
   characterName: z.string().trim().min(3).max(50),
-  backstory: z.string().trim().min(50).max(3000),
-  experience: z.string().trim().min(10).max(1000)
+  age: z.number().int().min(18).max(99),
+  experience: z.string().trim().min(30).max(1000),
+  scenario: z.string().trim().min(50).max(3000),
+  agree: z.literal(true)
 });
 
 // POST /api/whitelist/applications
@@ -34,7 +36,8 @@ export const createApplication = async (
       return;
     }
 
-    const application = await submitApplication(userId, parsed.data);
+    const { agree, ...input } = parsed.data;
+    const application = await submitApplication(userId, input);
 
     if (!application) {
       res.status(409).json({

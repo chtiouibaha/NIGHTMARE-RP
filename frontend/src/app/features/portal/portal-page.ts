@@ -9,6 +9,8 @@ import { DemoModalService } from '../../core/ui/demo-modal.service';
 import { DemoDiscordService } from '../../core/integrations/demo-discord.service';
 import { DemoFiveMOnlinePlayer, DemoFiveMResource, DemoFiveMService, DemoFiveMServerEvent, DemoFiveMResourceState } from '../../core/data/demo-fivem.service';
 import { AnalyticsRangeKey, DemoAnalyticsService } from '../../core/data/demo-analytics.service';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { SessionService } from '../../core/auth/session.service';
 
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
@@ -123,6 +125,9 @@ export class PortalPage {
   readonly fivem = inject(DemoFiveMService);
   readonly analytics = inject(DemoAnalyticsService);
   private readonly modal = inject(DemoModalService);
+  private readonly http = inject(HttpClient);
+  readonly session = inject(SessionService);
+  readonly sendingApplication = signal(false);
 
   readonly page = signal<PageKey>((this.route.snapshot.data['page'] as PageKey) || 'concept');
   readonly slug = signal(this.route.snapshot.paramMap.get('slug') || '');
@@ -201,7 +206,6 @@ export class PortalPage {
   readonly whitelistForm = this.fb.group({
     characterName: ['', [Validators.required, Validators.minLength(3)]],
     age: [null as number | null, [Validators.required, Validators.min(18), Validators.max(99)]],
-    discord: ['', [Validators.required, Validators.minLength(2)]],
     experience: ['', [Validators.required, Validators.minLength(30)]],
     scenario: ['', [Validators.required, Validators.minLength(50)]],
     agree: [false, Validators.requiredTrue]
@@ -334,7 +338,7 @@ export class PortalPage {
       news: ['News & announcements', 'What is happening in NIGHTMARE', 'The latest community updates and server announcements.'],
       'news-detail': ['Community update', 'Latest announcement', 'A preview article using sample content.'],
       login: ['Welcome back', 'Connect your Discord account', 'Authentication is a frontend preview. Discord OAuth2 is not connected yet.'],
-      whitelist: ['Whitelist application', 'Become a citizen', 'Complete the application form. Your submission will be stored only in this local demo session.'],
+      whitelist: ['Whitelist application', 'Become a citizen', 'Complete the application form. Your submission will be Complete the application form. Our staff team will review it..'],
       shop: ['City store', 'Support the community', 'Browse demo products. No real purchases or payments are processed.'],
       product: ['Product details', 'A closer look', 'Demo product information. Checkout is not connected to a payment provider.'],
       cart: ['Shopping cart', 'Review your selection', 'Your cart is stored locally in this preview.'],
@@ -766,12 +770,29 @@ export class PortalPage {
     this.demoAction('Shop item deleted');
   }
 
-  submitWhitelist(): void {
+      submitWhitelist(): void {
     this.whitelistForm.markAllAsTouched();
-    if (this.whitelistForm.invalid) return;
-    this.store.whitelistStatus.set('Pending review');
-    this.modal.open({ title: this.tr('Application submitted', 'تم إرسال الطلب'), message: this.tr('Your sample whitelist application was saved in this preview only. No server was contacted.', 'تم حفظ طلب الوايت ليست التجريبي ضمن المعاينة فقط. لم يتم الاتصال بأي خادم.'), tone: 'success' });
-    this.whitelistForm.reset();
+    if (this.whitelistForm.invalid || this.sendingApplication()) return;
+    this.sendingApplication.set(true);
+
+    this.http
+      .post('http://localhost:5000/api/whitelist/applications', this.whitelistForm.getRawValue(), { withCredentials: true })
+      .subscribe({
+        next: () => {
+          this.sendingApplication.set(false);
+          this.whitelistForm.reset();
+          this.session.load();
+          this.modal.open({ title: this.tr('Application submitted', 'تم إرسال الطلب'), message: this.tr('Your application is waiting for staff review.', 'طلبك في انتظار مراجعة الإدارة.'), tone: 'success' });
+        },
+        error: (error: HttpErrorResponse) => {
+          this.sendingApplication.set(false);
+          const message = error.status === 401 ? this.tr('Please log in with Discord first.', 'يرجى تسجيل الدخول عبر ديسكورد أولاً.')
+            : error.status === 409 ? this.tr('You already have a pending or approved application.', 'لديك طلب قيد المراجعة أو مقبول بالفعل.')
+            : error.status === 400 ? this.tr('Check your answers and their length.', 'تحقق من إجاباتك وطولها.')
+            : this.tr('Could not send the application.', 'تعذر إرسال الطلب.');
+          this.modal.open({ title: this.tr('Application not sent', 'لم يتم إرسال الطلب'), message, tone: 'warning' });
+        }
+      });
   }
 
   submitCheckout(): void {

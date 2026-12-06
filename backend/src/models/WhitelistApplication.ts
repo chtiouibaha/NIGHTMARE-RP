@@ -3,8 +3,9 @@ import mongoose, { Document, Schema } from "mongoose";
 export interface IWhitelistApplication extends Document {
   userId: mongoose.Types.ObjectId;
   characterName: string;
-  backstory: string;
+  age: number;
   experience: string;
+  scenario: string;
   status: "pending" | "approved" | "rejected";
   createdAt: Date;
   updatedAt: Date;
@@ -14,8 +15,9 @@ const whitelistApplicationSchema = new Schema<IWhitelistApplication>(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     characterName: { type: String, required: true, trim: true },
-    backstory: { type: String, required: true, trim: true },
+    age: { type: Number, required: true, min: 18, max: 99 },
     experience: { type: String, required: true, trim: true },
+    scenario: { type: String, required: true, trim: true },
     status: {
       type: String,
       enum: ["pending", "approved", "rejected"],
