@@ -1,8 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoOrder, DemoOrderStatus, DemoPayment, DemoPaymentMethod, DemoPaymentOutcome, DemoPlayer, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
+import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoOrder, DemoPayment, DemoPaymentMethod, DemoPlayer, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
 import { LanguageService } from '../../core/i18n/language.service';
 import { AdminPageKey, DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
 import { DemoModalService } from '../../core/ui/demo-modal.service';
@@ -30,9 +30,9 @@ interface PublicArticle {
 
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
-  | 'whitelist' | 'shop' | 'product' | 'cart' | 'checkout' | 'payment' | 'settings' | 'notifications' | 'hub'
+  | 'whitelist' | 'shop' | 'product' | 'cart' | 'checkout' | 'settings' | 'notifications' | 'hub'
   | 'admin' | 'players' | 'applications' | 'bans' | 'roles' | 'shop-admin'
-  | 'vehicles' | 'businesses' | 'houses' | 'orders' | 'announcements'
+  | 'vehicles' | 'businesses' | 'houses' | 'announcements'
   | 'audit' | 'tickets' | 'integrations' | 'fivem' | 'analytics';
 
 interface DemoRow { id: string; cells: string[]; status: string; }
@@ -140,7 +140,6 @@ export function filterDemoPlayers(
 })
 export class PortalPage {
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   readonly store = inject(DemoStore);
   readonly language = inject(LanguageService);
@@ -228,13 +227,7 @@ export class PortalPage {
   readonly ticketAssignee = signal('');
   readonly ticketForm = this.fb.group({ subject: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]], category: ['General Support' as DemoTicketCategory, Validators.required], priority: ['Normal' as DemoTicketPriority, Validators.required], description: ['', [Validators.required, Validators.minLength(20), Validators.maxLength(4000)]] });
   readonly discordAccountStatus = computed(() => this.discord.accountStatus(this.auth.currentAccount()));
-  readonly orderSearch = signal('');
-  readonly orderStatusFilter = signal<'all' | DemoOrderStatus>('all');
-  readonly orderPaymentFilter = signal<'all' | DemoOrder['paymentStatus']>('all');
-  readonly orderSort = signal<'date' | 'total'>('date');
   readonly selectedOrder = signal<DemoOrder | null>(null);
-  readonly checkoutOrder = signal<DemoOrder | null>(null);
-  readonly selectedPaymentMethod = signal<DemoPaymentMethod>('card-demo');
   readonly selectedPayment = signal<DemoPayment | null>(null);
   readonly fivemPlayerSearch = signal('');
   readonly fivemPlayerStatus = signal<'all' | DemoFiveMOnlinePlayer['status']>('all');
@@ -258,11 +251,6 @@ export class PortalPage {
     agree: [false, Validators.requiredTrue]
   });
 
-  readonly checkoutForm = this.fb.group({
-    fullName: ['', [Validators.required, Validators.minLength(3)]],
-    email: ['', [Validators.required, Validators.email]],
-    discord: ['', Validators.required]
-  });
 
   readonly settingsForm = this.fb.group({
     displayName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(40)]],
@@ -302,17 +290,9 @@ export class PortalPage {
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
-  readonly canViewStaffOrders = computed(() => this.page() === 'orders' && this.auth.canViewStaffOrders());
-  readonly visibleOrders = computed(() => this.store.getVisibleOrders());
   readonly myOrders = computed(() => { const account = this.auth.currentAccount(); return account ? this.store.orders().filter(order => order.customerPlayerId === account.id) : []; });
   readonly orderNotifications = computed(() => this.store.getVisibleNotifications().filter(notification => !!notification.orderId));
   readonly myPayments = computed(() => { const account = this.auth.currentAccount(); return account ? this.store.getVisiblePayments(account).filter(payment => payment.customerPlayerId === account.id) : []; });
-  readonly filteredOrders = computed(() => {
-    const query = this.orderSearch().trim().toLowerCase();
-    const status = this.orderStatusFilter();
-    const payment = this.orderPaymentFilter();
-    return this.visibleOrders().filter(order => (!query || `${order.reference} ${order.customerDisplayName} ${order.id}`.toLowerCase().includes(query)) && (status === 'all' || order.status === status) && (payment === 'all' || order.paymentStatus === payment)).sort((left, right) => this.orderSort() === 'total' ? right.total - left.total : right.createdAt.localeCompare(left.createdAt));
-  });
   readonly selectedNews = signal<DemoNewsArticle | null>(null);
   readonly newsEditorMode = signal<'create' | 'edit'>('create');
   readonly newsPreview = signal(false);
@@ -422,13 +402,11 @@ export class PortalPage {
       vehicles: ['Vehicle management', 'City vehicle catalogue', 'Sample vehicle records for the administration interface.'],
       businesses: ['Business management', 'Registered businesses', 'Sample businesses and ownership information.'],
       houses: ['House management', 'Property directory', 'Sample property records for administration.'],
-      orders: ['Orders & payments', 'Commerce overview', 'Demo orders only. No payment provider is connected.'],
       announcements: ['News', 'Community communication', 'Create, edit, publish and delete news articles. Homepage notices are managed below.'],
       audit: ['Audit logs', 'Administrative activity', 'Read-only journal of administrative actions recorded by the server.'],
       tickets: ['Support tickets', 'Help desk', 'Local player and staff support conversations.'],
       fivem: ['FiveM server', 'Server management', 'Read-only demo telemetry for the NIGHTMARE RP FiveM server.'],
       analytics: ['Admin analytics', 'Reports and insights', 'Aggregated insights calculated from available local demo records.'],
-      payment: ['Demo payment', 'Choose a safe local simulation', 'No real payment provider is connected.'],
       integrations: ['Integration status', 'Connected services', 'All integrations are currently in preview mode and are not connected.']
     };
     return map[key];
@@ -469,10 +447,6 @@ export class PortalPage {
       houses: [
         { id: 'PROP-101', cells: ['Mirror Park 14', 'Apartment', 'NR-1042'], status: 'Owned' },
         { id: 'PROP-102', cells: ['Vinewood Hills 02', 'Villa', 'Unassigned'], status: 'Available' }
-      ],
-      orders: [
-        { id: 'ORD-5021', cells: ['Alex Morgan', 'VIP Membership', '$14.99', '24 Nov 2026'], status: 'Demo paid' },
-        { id: 'ORD-5020', cells: ['Sam Carter', 'Custom Number Plate', '$4.99', '23 Nov 2026'], status: 'Pending' }
       ],
       announcements: this.store.newsArticles().map(article => ({ id: article.id, cells: [article.title, 'All citizens', article.date], status: 'Published' })),
       audit: [
@@ -546,29 +520,10 @@ export class PortalPage {
   }
 
   setSearch(value: string): void { this.searchTerm.set(value); }
-  setOrderSearch(value: string): void { this.orderSearch.set(value); }
-  setOrderStatusFilter(value: 'all' | DemoOrderStatus): void { this.orderStatusFilter.set(value); }
-  setOrderPaymentFilter(value: 'all' | DemoOrder['paymentStatus']): void { this.orderPaymentFilter.set(value); }
-  setOrderSort(value: 'date' | 'total'): void { this.orderSort.set(value); }
-  setPaymentMethod(value: DemoPaymentMethod): void { this.selectedPaymentMethod.set(value); }
-  beginDemoPayment(outcome: DemoPaymentOutcome): void {
-    const order = this.checkoutOrder();
-    if (!order) return;
-    const payment = this.store.createDemoPayment(order.id, this.selectedPaymentMethod(), outcome);
-    if (payment) {
-      this.selectedPayment.set(payment);
-      this.checkoutOrder.set(this.store.getOrder(order.id));
-    }
-  }
-  retryDemoPayment(): void { this.selectedPayment.set(null); }
   openPayment(payment: DemoPayment): void { this.selectedPayment.set(this.store.getPayment(payment.id)); }
   paymentMethodLabel(method: DemoPaymentMethod): string { return method === 'card-demo' ? this.tr('Card Payment (Demo)', 'دفع بالبطاقة (تجريبي)') : this.tr('PayPal (Demo)', 'باي بال (تجريبي)'); }
   openOrder(order: DemoOrder): void { this.selectedOrder.set(this.store.getOrder(order.id)); }
   closeOrder(): void { this.selectedOrder.set(null); }
-  requestOrderStatus(order: DemoOrder, status: DemoOrderStatus): void {
-    if (!this.auth.canChangeOrderStatus()) return;
-    this.modal.open({ title: this.tr('Change order status', 'تغيير حالة الطلب'), message: this.tr(`Change ${order.reference} to ${status}? This is a local demo update.`, `هل تريد تغيير ${order.reference} إلى ${status}؟ هذا تحديث تجريبي محلي.`), tone: 'warning', confirmLabel: this.tr('Confirm', 'تأكيد'), onConfirm: () => { if (this.store.updateOrderStatus(order.id, status)) this.selectedOrder.set(this.store.getOrder(order.id)); } });
-  }
   setPlayerSearch(value: string): void { this.playerSearch.set(value); this.playerPage.set(1); }
   setPlayerWhitelistFilter(value: string): void { this.playerWhitelistFilter.set(value as 'all' | PlayerWhitelistStatus); this.playerPage.set(1); }
   setPlayerStatusFilter(value: string): void { this.playerStatusFilter.set(value as 'all' | PlayerAccountStatus); this.playerPage.set(1); }
@@ -1217,21 +1172,6 @@ export class PortalPage {
       });
   }
 
-  submitCheckout(): void {
-    this.checkoutForm.markAllAsTouched();
-    if (this.checkoutForm.invalid || this.store.cart().length === 0) return;
-    const order = this.store.createOrder();
-    if (!order) {
-      this.modal.open({ title: this.tr('Order could not be created', 'تعذر إنشاء الطلب'), message: this.tr('The cart contains an invalid or unavailable product. No payment was processed and your cart was preserved.', 'تحتوي السلة على منتج غير صالح أو غير متاح. لم تتم معالجة أي دفعة وتم الحفاظ على السلة.'), tone: 'warning' });
-      return;
-    }
-    this.checkoutOrder.set(order);
-    this.selectedPayment.set(null);
-    this.selectedPaymentMethod.set('card-demo');
-    this.router.navigateByUrl('/payment');
-    this.store.clearCart();
-  }
-
   setAuthState(state: 'loading' | 'error' | 'denied' | 'unverified'): void {
     this.authState.set(state);
   }
@@ -1246,7 +1186,7 @@ export class PortalPage {
   }
 
   get isAdmin(): boolean {
-    return ['admin','players','applications','bans','roles','shop-admin','vehicles','businesses','houses','orders','announcements','audit','tickets','fivem','analytics','integrations'].includes(this.page());
+    return ['admin','players','applications','bans','roles','shop-admin','vehicles','businesses','houses','announcements','audit','tickets','fivem','analytics','integrations'].includes(this.page());
   }
 
   get tableHeaders(): string[] {
@@ -1258,7 +1198,6 @@ export class PortalPage {
       vehicles: ['Vehicle', 'Class', 'Location'],
       businesses: ['Business', 'Category', 'Owner'],
       houses: ['Property', 'Type', 'Owner'],
-      orders: ['Customer', 'Item', 'Total', 'Date'],
       announcements: ['Announcement', 'Audience', 'Date'],
       audit: ['Actor', 'Action', 'Timestamp']
       ,tickets: ['Reference', 'Subject', 'Creator', 'Updated']
@@ -1294,7 +1233,6 @@ export class PortalPage {
     ['/admin/vehicles', 'Vehicles', 'Vehicle catalogue', 'car-front', 'vehicles'],
     ['/admin/businesses', 'Businesses', 'Business directory', 'store', 'businesses'],
     ['/admin/houses', 'Houses', 'Property records', 'house', 'houses'],
-    ['/admin/orders', 'Orders & payments', 'Order records', 'receipt', 'orders'],
     ['/admin/announcements', 'Announcements', 'Community updates', 'megaphone', 'announcements'],
     ['/admin/audit', 'Audit logs', 'Administrative activity', 'history', 'audit'],
     ['/admin/tickets', 'Support tickets', 'Player support conversations', 'ticket', 'tickets'],

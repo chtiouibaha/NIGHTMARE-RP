@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { DemoAuthService, DemoRole, PermissionAction, PermissionModule } from '../auth/demo-auth.service';
 
 export interface DemoProduct {
@@ -16,7 +16,6 @@ export type DemoPaymentStatus = 'Not Paid' | 'Pending' | 'Successful (Demo)' | '
 export interface DemoOrderItem { productId: string; productName: string; quantity: number; unitPrice: number; subtotal: number; }
 export interface DemoOrder { id: string; reference: string; customerPlayerId: string; customerDisplayName: string; customerDiscord?: string; items: DemoOrderItem[]; subtotal: number; discount: number; total: number; currency: 'USD'; status: DemoOrderStatus; paymentStatus: DemoPaymentStatus; createdAt: string; updatedAt: string; staffNotes?: string; }
 export type DemoPaymentMethod = 'card-demo' | 'paypal-demo';
-export type DemoPaymentOutcome = 'success' | 'failure' | 'cancelled';
 export type DemoPaymentRecordStatus = 'Pending' | 'Successful (Demo)' | 'Failed (Demo)' | 'Cancelled (Demo)';
 export interface DemoPayment { id: string; reference: string; orderId: string; customerPlayerId: string; method: DemoPaymentMethod; amount: number; currency: 'USD'; status: DemoPaymentRecordStatus; createdAt: string; updatedAt: string; failureReason?: string; }
 
@@ -178,11 +177,6 @@ export interface DemoBanHistoryRecord {
   notes: string;
 }
 
-export interface CartItem {
-  product: DemoProduct;
-  quantity: number;
-}
-
 export interface DemoUserPreferences {
   theme: 'dark';
   density: 'comfortable' | 'compact';
@@ -233,10 +227,6 @@ export class DemoStore {
   readonly unbanRequests = signal<DemoUnbanRequest[]>(this.restoreUnbanRequests());
   readonly banHistory = signal<DemoBanHistoryRecord[]>(this.restoreBanHistory());
 
-  readonly cart = signal<CartItem[]>([]);
-  readonly cartCount = computed(() => this.cart().reduce((sum, item) => sum + item.quantity, 0));
-  readonly cartTotal = computed(() => this.cart().reduce((sum, item) => sum + item.product.price * item.quantity, 0));
-  readonly lastOrder = signal<string | null>(null);
   readonly whitelistStatus = signal<'Not submitted' | 'Pending review'>('Not submitted');
 
   getUserPreferences(accountId = this.auth.currentAccount()?.id): DemoUserPreferences | null {
@@ -271,30 +261,6 @@ export class DemoStore {
     return this.getVisibleOrders(account).find(order => order.id === id) ?? null;
   }
 
-  createOrder(): DemoOrder | null {
-    const account = this.auth.currentAccount();
-    if (!account || !this.auth.canCreateOrders(account) || !this.cart().length) return null;
-    const sourceSignature = this.cart().map(item => `${item.product.id}:${item.quantity}`).sort().join('|');
-    const duplicate = this.orders().find(order => order.customerPlayerId === account.id && order.items.map(item => `${item.productId}:${item.quantity}`).sort().join('|') === sourceSignature && Date.now() - Date.parse(order.createdAt) < 5000);
-    if (duplicate) return duplicate;
-    const items: DemoOrderItem[] = [];
-    for (const cartItem of this.cart()) {
-      const product = this.products.find(item => item.id === cartItem.product.id);
-      if (!product || !Number.isInteger(cartItem.quantity) || cartItem.quantity < 1 || cartItem.quantity > 99 || !Number.isFinite(product.price) || product.price < 0) return null;
-      items.push({ productId: product.id, productName: product.name, quantity: cartItem.quantity, unitPrice: product.price, subtotal: product.price * cartItem.quantity });
-    }
-    const now = new Date().toISOString();
-    const id = `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const order: DemoOrder = { id, reference: `#${id.slice(-7).toUpperCase()}`, customerPlayerId: account.id, customerDisplayName: account.name, customerDiscord: account.discord, items, subtotal: items.reduce((sum, item) => sum + item.subtotal, 0), discount: 0, total: items.reduce((sum, item) => sum + item.subtotal, 0), currency: 'USD', status: 'Pending', paymentStatus: 'Not Paid', createdAt: now, updatedAt: now };
-    this.orders.update(orders => [order, ...orders]);
-    this.saveOrders();
-    this.lastOrder.set(order.reference);
-    this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: 'Order created', targetType: 'Order', targetId: order.id, description: `Created demo order ${order.reference}`, newValues: { total: order.total, itemCount: order.items.length }, status: 'Success' });
-    this.addOrderNotification(account.id, order.id, 'Order created', 'Demo order created', `Your order ${order.reference} was saved locally.`);
-    for (const staff of this.auth.accounts.filter(candidate => this.auth.canViewStaffOrders(candidate))) this.addOrderNotification(staff.id, order.id, 'Order created', 'New demo order', `${account.name} placed ${order.reference}.`);
-    return order;
-  }
-
   getVisiblePayments(account = this.auth.currentAccount()): DemoPayment[] {
     if (!account || !this.auth.canViewOwnOrders(account)) return [];
     return this.auth.canViewStaffOrders(account) ? this.payments() : this.payments().filter(payment => payment.customerPlayerId === account.id);
@@ -302,66 +268,6 @@ export class DemoStore {
 
   getPayment(id: string, account = this.auth.currentAccount()): DemoPayment | null {
     return this.getVisiblePayments(account).find(payment => payment.id === id) ?? null;
-  }
-
-  createDemoPayment(orderId: string, method: DemoPaymentMethod, outcome: DemoPaymentOutcome): DemoPayment | null {
-    const account = this.auth.currentAccount();
-    const order = this.orders().find(item => item.id === orderId);
-    if (!account || !order || order.customerPlayerId !== account.id || !this.auth.canCreateOrders(account) || !['card-demo', 'paypal-demo'].includes(method)) return null;
-    const existingSuccess = this.payments().find(payment => payment.orderId === orderId && payment.status === 'Successful (Demo)');
-    if (existingSuccess) return existingSuccess;
-    const now = new Date().toISOString();
-    const status: DemoPaymentRecordStatus = outcome === 'success' ? 'Successful (Demo)' : outcome === 'failure' ? 'Failed (Demo)' : 'Cancelled (Demo)';
-    const payment: DemoPayment = { id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, reference: `PAY-${Date.now().toString(36).toUpperCase()}`, orderId, customerPlayerId: account.id, method, amount: order.total, currency: order.currency, status, createdAt: now, updatedAt: now, ...(outcome === 'failure' ? { failureReason: 'Demo payment was intentionally declined.' } : outcome === 'cancelled' ? { failureReason: 'Demo payment was cancelled by the player.' } : {}) };
-    this.payments.update(payments => [payment, ...payments]);
-    this.savePayments();
-    const orderPaymentStatus: DemoPaymentStatus = status;
-    this.orders.update(orders => orders.map(item => item.id === orderId ? { ...item, paymentStatus: orderPaymentStatus, updatedAt: now } : item));
-    this.saveOrders();
-    this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: `Demo payment ${outcome}`, targetType: 'Payment', targetId: payment.id, description: `${status} for order ${order.reference}`, previousValues: { paymentStatus: order.paymentStatus }, newValues: { paymentStatus: orderPaymentStatus, orderReference: order.reference, amount: payment.amount, currency: payment.currency }, status: 'Success' });
-    const notificationType = outcome === 'success' ? 'Payment succeeded' : outcome === 'failure' ? 'Payment failed' : 'Payment cancelled';
-    this.addPaymentNotification(account.id, payment.id, notificationType, `Demo payment ${outcome}`, `${payment.reference} for ${order.reference}: ${status}.`);
-    if (outcome === 'success') this.clearCart();
-    return payment;
-  }
-
-  updateOrderStatus(id: string, status: DemoOrderStatus): boolean {
-    const account = this.auth.currentAccount();
-    const order = this.orders().find(item => item.id === id);
-    if (!account || !order || !this.auth.canChangeOrderStatus(account) || !['Pending', 'Processing', 'Completed', 'Cancelled'].includes(status) || order.status === status) return false;
-    const previous = order.status;
-    this.orders.update(items => items.map(item => item.id === id ? { ...item, status, updatedAt: new Date().toISOString() } : item));
-    this.saveOrders();
-    this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: status === 'Cancelled' ? 'Order cancelled' : 'Order status changed', targetType: 'Order', targetId: id, description: `Changed order ${order.reference} status`, previousValues: { status: previous }, newValues: { status }, status: 'Success' });
-    const type = status === 'Cancelled' ? 'Order cancelled' : status === 'Completed' ? 'Order completed' : 'Order status';
-    this.addOrderNotification(order.customerPlayerId, order.id, type, `Order ${status.toLowerCase()}`, `${order.reference} is now ${status}.`);
-    return true;
-  }
-
-  cancelOrder(id: string): boolean { return this.auth.canCancelOrders() ? this.updateOrderStatus(id, 'Cancelled') : false; }
-
-  addToCart(product: DemoProduct): void {
-    this.lastOrder.set(null);
-    this.cart.update(items => {
-      const existing = items.find(item => item.product.id === product.id);
-      return existing
-        ? items.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
-        : [...items, { product, quantity: 1 }];
-    });
-  }
-
-  changeQuantity(productId: string, delta: number): void {
-    this.cart.update(items => items
-      .map(item => item.product.id === productId ? { ...item, quantity: item.quantity + delta } : item)
-      .filter(item => item.quantity > 0));
-  }
-
-  removeFromCart(productId: string): void {
-    this.cart.update(items => items.filter(item => item.product.id !== productId));
-  }
-
-  clearCart(): void {
-    this.cart.set([]);
   }
 
   savePlayers(players: DemoPlayer[]): void {
@@ -595,8 +501,6 @@ export class DemoStore {
   }
 
   private saveTickets(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.ticketStorageKey, JSON.stringify(this.tickets())); }
-  private saveOrders(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.orderStorageKey, JSON.stringify(this.orders())); }
-  private savePayments(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.paymentStorageKey, JSON.stringify(this.payments())); }
   private saveNotifications(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.notificationStorageKey, JSON.stringify(this.notifications())); }
 
   private restoreTickets(): DemoTicket[] { return this.restoreList(this.ticketStorageKey, []); }
@@ -614,14 +518,6 @@ export class DemoStore {
   private restoreNotifications(): DemoNotification[] {
     const records = this.restoreList<DemoNotification>(this.notificationStorageKey, []);
     return records.filter(item => !!item && typeof item.id === 'string' && typeof item.recipientAccountId === 'string' && typeof item.title === 'string' && typeof item.message === 'string').map(item => ({ ...item, category: item.category ?? this.inferNotificationCategory(item.type) }));
-  }
-
-  private addOrderNotification(recipientAccountId: string, orderId: string, type: 'Order created' | 'Order status' | 'Order completed' | 'Order cancelled', title: string, message: string): void {
-    this.addNotification({ recipientAccountId, orderId, category: 'Shop and Orders', type, title, message, sourceId: `${orderId}:${type}` });
-  }
-
-  private addPaymentNotification(recipientAccountId: string, paymentId: string, type: 'Payment succeeded' | 'Payment failed' | 'Payment cancelled', title: string, message: string): void {
-    this.addNotification({ recipientAccountId, paymentId, category: 'Payments', type, title, message, sourceId: `${paymentId}:${type}` });
   }
 
   reviewUnbanRequest(id: string, decision: 'Approved' | 'Rejected', notes: string): boolean {
@@ -884,12 +780,4 @@ export class DemoStore {
     return this.restoreList(this.auditStorageKey, []);
   }
 
-  // Still used by the demo order test (demo-store.spec.ts). The real shop admin uses the API.
-  updateProduct(id: string, changes: Partial<Omit<DemoProduct, 'id'>>): boolean {
-    if (!this.canManageShop()) return false;
-    const previous = this.products.find(item => item.id === id);
-    this.productState.update(items => items.map(item => item.id === id ? { ...item, ...changes } : item));
-    if (previous) this.recordAudit({ actorName: this.auth.currentAccount()?.name ?? 'Unknown actor', actorRole: this.auth.currentAccount()?.role ?? 'Unknown', actionType: 'Product edited', targetType: 'Product', targetId: id, description: `Edited product “${previous.name}”`, previousValues: previous, newValues: changes, status: 'Success' });
-    return true;
-  }
 }
