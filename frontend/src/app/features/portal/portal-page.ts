@@ -151,6 +151,7 @@ export class PortalPage {
   readonly selectedApplication = signal<DemoApplication | null>(null);
   readonly realApplications = signal<DemoApplication[]>([]);
   readonly realPlayers = signal<DemoPlayer[]>([]);
+  readonly dashboardStats = signal({ players: 0, whitelisted: 0, pendingApplications: 0, suspendedAccounts: 0 });
   readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
   readonly roleChoice = signal('');
   readonly isOwner = computed(() => this.session.user()?.role === 'Owner');
@@ -428,7 +429,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers();});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard();});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -747,6 +748,15 @@ export class PortalPage {
     });
   }
 
+    private loadDashboard(): void {
+    this.http
+      .get<{ stats: { players: number; whitelisted: number; pendingApplications: number; suspendedAccounts: number } }>(`${API_URL}/dashboard/stats`, { withCredentials: true })
+      .subscribe({
+        next: response => this.dashboardStats.set(response.stats),
+        error: () => this.modal.open({ title: 'Could not load the dashboard', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+      });
+  }
+
     private loadPlayers(): void {
     this.http
       .get<{ players: { id: string; username: string; displayName: string; role: string; accountStatus: string; whitelistStatus: string; createdAt?: string }[] }>(`${API_URL}/players`, { withCredentials: true })
@@ -772,7 +782,7 @@ export class PortalPage {
 
     private loadApplications(): void {
     this.http
-      .get<{ applications: { id: string; username: string | null; displayName: string | null; characterName: string; age?: number; experience: string; scenario?: string; status: 'pending' | 'approved' | 'rejected'; reviewNotes: string; reviewer: string | null; reviewedAt: string | null; createdAt: string }[] }>('${API_URL}/whitelist/applications', { withCredentials: true })
+      .get<{ applications: { id: string; username: string | null; displayName: string | null; characterName: string; age?: number; experience: string; scenario?: string; status: 'pending' | 'approved' | 'rejected'; reviewNotes: string; reviewer: string | null; reviewedAt: string | null; createdAt: string }[] }>(`${API_URL}/whitelist/applications`, { withCredentials: true })
       .subscribe({
         next: response => {
           this.realApplications.set(response.applications.map(item => {
@@ -973,6 +983,7 @@ export class PortalPage {
   ];
 
   get adminLinks() {
-    return this.allAdminLinks.filter(link => this.auth.canAccessAdminPage(link[4] as AdminPageKey));
+    const realStaff = ['Owner', 'Admin', 'Supervisor', 'Moderator'].includes(this.session.user()?.role ?? '');
+    return this.allAdminLinks.filter(link => realStaff || this.auth.canAccessAdminPage(link[4] as AdminPageKey));
   }
 }
