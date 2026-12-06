@@ -163,7 +163,7 @@ export const editNews = async (
       return;
     }
 
-    const result = await updateNews(id, parsed.data);
+    const result = await updateNews(id, parsed.data, userId);
 
     if (result === "not_found") {
       res.status(404).json({ success: false, message: "Article not found." });
@@ -183,7 +183,14 @@ export const removeNews = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const deleted = await deleteNews(String(req.params.id));
+    const userId = req.user?.id;
+
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    const deleted = await deleteNews(String(req.params.id), userId);
 
     if (!deleted) {
       res.status(404).json({ success: false, message: "Article not found." });

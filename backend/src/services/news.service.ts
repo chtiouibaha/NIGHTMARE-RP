@@ -7,6 +7,7 @@ import {
   type NewsCategory,
   type NewsStatus
 } from "../models/NewsArticle.js";
+import { actorRoleOf, recordAudit } from "./audit.service.js";
 
 type PersonName = { displayName: string } | null;
 
@@ -85,56 +86,134 @@ export interface NewsInput {
   status: NewsStatus;
 }
 
+// The journal keeps only the title and the publication state, never the text.
 export const createNews = async (input: NewsInput, authorId: string) => {
-  const article = await NewsArticle.create({
-    ...input,
-    coverImage: input.coverImage || undefined,
-    slug: makeSlug(input.title),
-    publishedAt: input.status === "published" ? new Date() : undefined,
-    authorId
+  const actorRole = await actorRoleOf(authorId);
+  let id = "";
+
+  await mongoose.connection.transaction(async session => {
+    const [article] = await NewsArticle.create(
+      [
+        {
+          ...input,
+          coverImage: input.coverImage || undefined,
+          slug: makeSlug(input.title),
+          publishedAt: input.status === "published" ? new Date() : undefined,
+          authorId
+        }
+      ],
+      { session }
+    );
+
+    id = article.id as string;
+
+    await recordAudit(
+      {
+        actorId: authorId,
+        actorRole,
+        actionType: "news.created",
+        targetType: "NewsArticle",
+        targetId: id,
+        description: `Created news article "${article.title}"`,
+        newValues: { title: article.title, status: article.status }
+      },
+      session
+    );
   });
 
-  return article.id as string;
+  return id;
 };
 
 // Returns "not_found" or "updated".
 export const updateNews = async (
   id: string,
-  input: NewsInput
+  input: NewsInput,
+  actorId: string
 ): Promise<"updated" | "not_found"> => {
   if (!mongoose.isValidObjectId(id)) {
     return "not_found";
   }
 
-  const article = await NewsArticle.findById(id);
+  const actorRole = await actorRoleOf(actorId);
+  let result: "updated" | "not_found" = "not_found";
 
-  if (!article) {
-    return "not_found";
-  }
+  await mongoose.connection.transaction(async session => {
+    const article = await NewsArticle.findById(id).session(session);
 
-  article.title = input.title;
-  article.summary = input.summary;
-  article.content = input.content;
-  article.category = input.category;
-  article.coverImage = input.coverImage || undefined;
+    if (!article) {
+      return;
+    }
 
-  // The publication date is set the first time an article goes live.
-  if (input.status === "published" && !article.publishedAt) {
-    article.publishedAt = new Date();
-  }
-  article.status = input.status;
+    const previous = { title: article.title, status: article.status };
 
-  await article.save();
-  return "updated";
+    article.title = input.title;
+    article.summary = input.summary;
+    article.content = input.content;
+    article.category = input.category;
+    article.coverImage = input.coverImage || undefined;
+
+    // The publication date is set the first time an article goes live.
+    if (input.status === "published" && !article.publishedAt) {
+      article.publishedAt = new Date();
+    }
+    article.status = input.status;
+
+    await article.save({ session });
+
+    await recordAudit(
+      {
+        actorId,
+        actorRole,
+        actionType: "news.updated",
+        targetType: "NewsArticle",
+        targetId: id,
+        description: `Edited news article "${article.title}"`,
+        previousValues: previous,
+        newValues: { title: article.title, status: article.status }
+      },
+      session
+    );
+
+    result = "updated";
+  });
+
+  return result;
 };
 
-export const deleteNews = async (id: string): Promise<boolean> => {
+export const deleteNews = async (id: string, actorId: string): Promise<boolean> => {
   if (!mongoose.isValidObjectId(id)) {
     return false;
   }
 
-  const result = await NewsArticle.deleteOne({ _id: id });
-  return result.deletedCount === 1;
+  const actorRole = await actorRoleOf(actorId);
+  let deleted = false;
+
+  await mongoose.connection.transaction(async session => {
+    const article = await NewsArticle.findOneAndDelete({ _id: id }, { session })
+      .select("title status")
+      .lean();
+
+    if (!article) {
+      return;
+    }
+
+    await recordAudit(
+      {
+        actorId,
+        actorRole,
+        actionType: "news.deleted",
+        targetType: "NewsArticle",
+        targetId: id,
+        description: `Deleted news article "${article.title}"`,
+        previousValues: { title: article.title, status: article.status }
+      },
+      session
+    );
+
+    deleted = true;
+  });
+
+  return deleted;
 };
 
 export const isPublished = async (id: string): Promise<boolean | null> => {

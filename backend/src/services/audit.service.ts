@@ -34,6 +34,12 @@ export const recordAudit = async (
   await AuditLog.create([entry], { session });
 };
 
+// The actor's role at the time of the action, for the journal.
+export const actorRoleOf = async (actorId: string): Promise<string> => {
+  const actor = await User.findById(actorId).select("role").lean();
+  return actor?.role ?? "Unknown";
+};
+
 export const listAuditLogs = async (viewerId: string, page: number) => {
   const viewer = await User.findById(viewerId).select("role").lean();
   const filter =

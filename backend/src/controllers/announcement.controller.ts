@@ -148,7 +148,7 @@ export const editAnnouncement = async (
       return;
     }
 
-    if (!(await updateAnnouncement(id, parsed.data))) {
+    if (!(await updateAnnouncement(id, parsed.data, userId))) {
       res.status(404).json({ success: false, message: "Announcement not found." });
       return;
     }
@@ -166,7 +166,14 @@ export const removeAnnouncement = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    if (!(await deleteAnnouncement(String(req.params.id)))) {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    if (!(await deleteAnnouncement(String(req.params.id), userId))) {
       res.status(404).json({ success: false, message: "Announcement not found." });
       return;
     }

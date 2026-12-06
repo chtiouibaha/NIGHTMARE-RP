@@ -1,6 +1,13 @@
 import mongoose from "mongoose";
 
 import { Announcement } from "../models/Announcement.js";
+import { actorRoleOf, recordAudit } from "./audit.service.js";
+
+// The journal keeps only the title and the publication state, never the message.
+const auditValues = (item: { title: string; active: boolean }) => ({
+  title: item.title,
+  active: String(item.active)
+});
 
 export interface AnnouncementInput {
   title: string;
@@ -64,14 +71,36 @@ export const createAnnouncement = async (
   input: AnnouncementInput,
   userId: string
 ): Promise<void> => {
-  await Announcement.create({
-    title: input.title,
-    message: input.message,
-    active: input.active,
-    showOnHome: input.showOnHome,
-    dismissible: input.dismissible,
-    ...toDates(input),
-    createdBy: userId
+  const actorRole = await actorRoleOf(userId);
+
+  await mongoose.connection.transaction(async session => {
+    const [item] = await Announcement.create(
+      [
+        {
+          title: input.title,
+          message: input.message,
+          active: input.active,
+          showOnHome: input.showOnHome,
+          dismissible: input.dismissible,
+          ...toDates(input),
+          createdBy: userId
+        }
+      ],
+      { session }
+    );
+
+    await recordAudit(
+      {
+        actorId: userId,
+        actorRole,
+        actionType: "announcement.created",
+        targetType: "Announcement",
+        targetId: item._id.toString(),
+        description: `Created announcement "${item.title}"`,
+        newValues: auditValues(item)
+      },
+      session
+    );
   });
 };
 
@@ -86,7 +115,8 @@ export const isActiveAnnouncement = async (id: string): Promise<boolean | null> 
 
 export const updateAnnouncement = async (
   id: string,
-  input: AnnouncementInput
+  input: AnnouncementInput,
+  actorId: string
 ): Promise<boolean> => {
   if (!mongoose.isValidObjectId(id)) {
     return false;
@@ -108,19 +138,75 @@ export const updateAnnouncement = async (
   if (dates.endsAt) set.endsAt = dates.endsAt;
   else unset.endsAt = "";
 
-  const result = await Announcement.updateOne(
-    { _id: id },
-    { $set: set, $unset: unset }
-  );
+  const actorRole = await actorRoleOf(actorId);
+  let updated = false;
 
-  return result.matchedCount === 1;
+  await mongoose.connection.transaction(async session => {
+    // "before" gives the old title and state, read in the same step as the change.
+    const previous = await Announcement.findOneAndUpdate(
+      { _id: id },
+      { $set: set, $unset: unset },
+      { returnDocument: "before", session }
+    )
+      .select("title active")
+      .lean();
+
+    if (!previous) {
+      return;
+    }
+
+    await recordAudit(
+      {
+        actorId,
+        actorRole,
+        actionType: "announcement.updated",
+        targetType: "Announcement",
+        targetId: id,
+        description: `Edited announcement "${input.title}"`,
+        previousValues: auditValues(previous),
+        newValues: auditValues(input)
+      },
+      session
+    );
+
+    updated = true;
+  });
+
+  return updated;
 };
 
-export const deleteAnnouncement = async (id: string): Promise<boolean> => {
+export const deleteAnnouncement = async (id: string, actorId: string): Promise<boolean> => {
   if (!mongoose.isValidObjectId(id)) {
     return false;
   }
 
-  const result = await Announcement.deleteOne({ _id: id });
-  return result.deletedCount === 1;
+  const actorRole = await actorRoleOf(actorId);
+  let deleted = false;
+
+  await mongoose.connection.transaction(async session => {
+    const item = await Announcement.findOneAndDelete({ _id: id }, { session })
+      .select("title active")
+      .lean();
+
+    if (!item) {
+      return;
+    }
+
+    await recordAudit(
+      {
+        actorId,
+        actorRole,
+        actionType: "announcement.deleted",
+        targetType: "Announcement",
+        targetId: id,
+        description: `Deleted announcement "${item.title}"`,
+        previousValues: auditValues(item)
+      },
+      session
+    );
+
+    deleted = true;
+  });
+
+  return deleted;
 };
