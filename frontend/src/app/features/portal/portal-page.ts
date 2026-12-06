@@ -27,6 +27,7 @@ import { ApplicationsPage } from './pages/applications/applications-page';
 import { ShopAdminPage } from './pages/shop-admin/shop-admin-page';
 import { NewsAdminPage } from './pages/news-admin/news-admin-page';
 import { canManageNews } from '../../core/auth/news-permissions';
+import { StaffPlayersService } from '../../core/admin/staff-players.service';
 import { RULES } from './content';
 
 type PageKey =
@@ -120,6 +121,8 @@ export function filterDemoPlayers(
   selector: 'nr-portal-page',
   standalone: true,
   imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage],
+  // One StaffPlayersService per page, so each visit starts with an empty list (as before).
+  providers: [StaffPlayersService],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -154,7 +157,8 @@ export class PortalPage {
   readonly selectedPlayer = signal<DemoPlayer | null>(null);
   readonly playerEditMode = signal(false);
   readonly playerEditError = signal('');
-  readonly realPlayers = signal<DemoPlayer[]>([]);
+  private readonly staffPlayers = inject(StaffPlayersService);
+  readonly realPlayers = this.staffPlayers.players;
   readonly realBans = signal<DemoBan[]>([]);
   readonly banPlayerId = signal('');
   readonly banReasonText = signal('');
@@ -372,7 +376,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.staffPlayers.load(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.staffPlayers.load(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -593,7 +597,7 @@ export class PortalPage {
           next: () => {
             this.selectedPlayer.set(null);
             this.roleChoice.set('');
-            this.loadPlayers();
+            this.staffPlayers.load();
             this.modal.open({ title: 'Role changed', message: `${player.name} is now ${role}.`, tone: 'success' });
           },
           error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
@@ -648,7 +652,7 @@ export class PortalPage {
             this.banPlayerId.set('');
             this.banReasonText.set('');
             this.loadBans();
-            this.loadPlayers();
+            this.staffPlayers.load();
             this.modal.open({ title: 'Player banned', message: `${player?.name ?? 'The player'} is banned.`, tone: 'success' });
           },
           error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not created', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
@@ -668,35 +672,12 @@ export class PortalPage {
         .subscribe({
           next: () => {
             this.loadBans();
-            this.loadPlayers();
+            this.staffPlayers.load();
             this.modal.open({ title: 'Ban lifted', message: `${ban.playerName} can log in again.`, tone: 'success' });
           },
           error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not lifted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
         })
     });
-  }
-
-    private loadPlayers(): void {
-    this.http
-      .get<{ players: { id: string; username: string; displayName: string; role: string; accountStatus: string; whitelistStatus: string; createdAt?: string }[] }>(`${API_URL}/players`, { withCredentials: true })
-      .subscribe({
-        next: response => {
-          this.realPlayers.set(response.players.map(item => ({
-            id: item.id,
-            name: item.displayName,
-            discord: item.username,
-            citizenId: '—',
-            registeredAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—',
-            whitelistStatus: item.whitelistStatus === 'approved' ? 'Whitelisted' : item.whitelistStatus === 'pending' ? 'Pending' : 'Not whitelisted',
-            accountStatus: item.accountStatus === 'active' ? 'Active' : 'Suspended',
-            role: item.role,
-            lastActivity: '—',
-            whitelistHistory: [],
-            moderationHistory: []
-          })));
-        },
-        error: () => this.modal.open({ title: 'Could not load players', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
-      });
   }
 
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
