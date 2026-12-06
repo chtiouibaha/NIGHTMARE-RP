@@ -205,28 +205,7 @@
         </div>
       }
       @case ('shop-admin') {
-        <div class="news-management">
-          <div class="news-management__toolbar"><div><span class="eyebrow">{{ tr('SHOP PRODUCTS', 'منتجات المتجر') }}</span><p>{{ tr('Players buy through the external purchase link. This site takes no payment.', 'يشتري اللاعبون عبر رابط الشراء الخارجي. هذا الموقع لا يستلم أي دفع.') }}</p></div>@if (shopCan().create) {<div class="admin-actions"><button class="btn btn-primary" type="button" (click)="openProductEditor()">{{ tr('Create product', 'إنشاء منتج') }}</button></div>}</div>
-          <div class="panel table-panel news-admin-panel"><div class="table-scroll"><table class="news-admin-table"><thead><tr><th>{{ tr('Product', 'المنتج') }}</th><th>{{ tr('Category', 'الفئة') }}</th><th>{{ tr('Price', 'السعر') }}</th><th>{{ tr('Status', 'الحالة') }}</th><th>{{ tr('Purchase link', 'رابط الشراء') }}</th><th>{{ tr('Actions', 'الإجراءات') }}</th></tr></thead><tbody>@for (product of realProducts(); track product.id) {<tr><td><strong>{{ product.name }}</strong>@if (product.badge) {<small>{{ product.badge }}</small>}</td><td>{{ product.category }}</td><td>{{ priceLabel(product.price) }} {{ product.currency }}</td><td><span class="status-tag" [class.good]="product.active" [class.bad]="!product.active">{{ product.active ? tr('Active', 'نشط') : tr('Hidden', 'مخفي') }}</span></td><td>{{ product.buyUrl ? tr('Set', 'محدد') : tr('None', 'لا يوجد') }}</td><td>@if (shopCan().edit) {<button class="table-action" type="button" (click)="openProductEditor(product)">{{ tr('Edit', 'تعديل') }}</button>}@if (shopCan().delete) {<button class="table-action danger-action" type="button" (click)="requestDeleteProduct(product)">{{ tr('Delete', 'حذف') }}</button>}@if (!shopCan().edit && !shopCan().delete) {<span class="fine-print">{{ tr('Read only', 'قراءة فقط') }}</span>}</td></tr>} @empty {<tr><td colspan="6" class="empty-cell">{{ tr('No products yet.', 'لا توجد منتجات بعد.') }}</td></tr>}</tbody></table></div></div>
-          @if (editingProductId(); as editing) {
-            <form class="panel news-editor" [formGroup]="productForm" (ngSubmit)="saveProduct()">
-              <div class="editor-heading"><div><span class="eyebrow">{{ editing === 'new' ? tr('NEW PRODUCT', 'منتج جديد') : tr('EDIT PRODUCT', 'تعديل المنتج') }}</span><h2>{{ editing === 'new' ? tr('Create product', 'إنشاء منتج') : productForm.controls.name.value }}</h2></div><button class="icon-button" type="button" (click)="closeProductEditor()" aria-label="Close product editor">×</button></div>
-              <div class="form-row">
-                <label>{{ tr('Name', 'الاسم') }}<input formControlName="name" maxlength="80">@if (productForm.controls.name.touched && productForm.controls.name.invalid) {<span class="error">{{ tr('3 to 80 characters.', 'من 3 إلى 80 حرفًا.') }}</span>}</label>
-                <label>{{ tr('Category', 'الفئة') }}<input formControlName="category" maxlength="40">@if (productForm.controls.category.touched && productForm.controls.category.invalid) {<span class="error">{{ tr('2 to 40 characters.', 'من 2 إلى 40 حرفًا.') }}</span>}</label>
-              </div>
-              <label>{{ tr('Description', 'الوصف') }}<textarea rows="4" formControlName="description" maxlength="1000"></textarea>@if (productForm.controls.description.touched && productForm.controls.description.invalid) {<span class="error">{{ tr('10 to 1000 characters.', 'من 10 إلى 1000 حرف.') }}</span>}</label>
-              <div class="form-row">
-                <label>{{ tr('Price in USD', 'السعر بالدولار') }}<input formControlName="price" inputmode="decimal" placeholder="14.99">@if (productForm.controls.price.touched && productForm.controls.price.invalid) {<span class="error">{{ tr('A dollar amount like 14.99 (0 to 10000, at most 2 decimals, use a dot).', 'مبلغ مثل 14.99 (من 0 إلى 10000، رقمان عشريان كحد أقصى، استخدم النقطة).') }}</span>}</label>
-                <label>{{ tr('Badge (optional)', 'الشارة (اختياري)') }}<input formControlName="badge" maxlength="20">@if (productForm.controls.badge.touched && productForm.controls.badge.invalid) {<span class="error">{{ tr('20 characters at most.', '20 حرفًا كحد أقصى.') }}</span>}</label>
-              </div>
-              <label>{{ tr('Image URL (optional, https)', 'رابط الصورة (اختياري، https)') }}<input formControlName="image" placeholder="https://">@if (productForm.controls.image.touched && productForm.controls.image.invalid) {<span class="error">{{ tr('Leave empty or use an https:// link.', 'اتركه فارغًا أو استخدم رابط https://.') }}</span>}</label>
-              <label>{{ tr('Purchase link (optional, https)', 'رابط الشراء (اختياري، https)') }}<input formControlName="buyUrl" placeholder="https://">@if (productForm.controls.buyUrl.touched && productForm.controls.buyUrl.invalid) {<span class="error">{{ tr('Leave empty or use an https:// link.', 'اتركه فارغًا أو استخدم رابط https://.') }}</span>}</label>
-              <label class="check-label"><input type="checkbox" formControlName="active">{{ tr('Active (visible in the shop)', 'نشط (ظاهر في المتجر)') }}</label>
-              <div class="editor-actions"><button class="btn btn-outline" type="button" (click)="closeProductEditor()">{{ tr('Cancel', 'إلغاء') }}</button><button class="btn btn-primary" type="submit">{{ tr('Save product', 'حفظ المنتج') }}</button></div>
-            </form>
-          }
-        </div>
+        <nr-shop-admin-page />
       }
       @case ('vehicles') { <ng-container *ngTemplateOutlet="adminTable"></ng-container> }
       @case ('businesses') { <ng-container *ngTemplateOutlet="adminTable"></ng-container> }

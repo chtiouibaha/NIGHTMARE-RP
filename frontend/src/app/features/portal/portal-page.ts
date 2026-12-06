@@ -24,6 +24,7 @@ import { LoginPage } from './pages/login/login-page';
 import { WhitelistPage } from './pages/whitelist/whitelist-page';
 import { AdminPage } from './pages/admin/admin-page';
 import { ApplicationsPage } from './pages/applications/applications-page';
+import { ShopAdminPage } from './pages/shop-admin/shop-admin-page';
 import { RULES } from './content';
 
 type PageKey =
@@ -36,13 +37,6 @@ type PageKey =
 interface DemoRow { id: string; cells: string[]; status: string; }
 type PlayerSortKey = 'name' | 'registeredAt' | 'lastActivity';
 
-// A product as GET /api/shop/manage returns it (price in cents).
-interface ManagedProduct { id: string; slug: string; name: string; category: string; description: string; price: number; currency: string; badge: string; image: string; buyUrl: string; active: boolean; createdBy: string | null; }
-interface ShopPermissions { create: boolean; edit: boolean; delete: boolean; }
-
-// Empty, or https:// followed by a domain name (the server checks again).
-const HTTPS_URL_PATTERN = /^(https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:[/?#]\S*)?)?$/;
-const priceValidator: ValidatorFn = control => dollarsToCents(String(control.value ?? '')) === null ? { price: true } : null;
 type TicketSortKey = 'createdAt' | 'updatedAt';
 
 export function filterDemoFiveMPlayers(players: DemoFiveMOnlinePlayer[], query: string, status: 'all' | DemoFiveMOnlinePlayer['status']): DemoFiveMOnlinePlayer[] {
@@ -123,7 +117,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -227,20 +221,6 @@ export class PortalPage {
   readonly cartRemovedCount = signal(0);
 
   readonly canManageNews = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
-  readonly realProducts = signal<ManagedProduct[]>([]);
-  readonly shopCan = signal<ShopPermissions>({ create: false, edit: false, delete: false });
-  // 'new' while creating, a product id while editing, null when the form is closed.
-  readonly editingProductId = signal<string | null>(null);
-  readonly productForm = this.fb.nonNullable.group({
-    name: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(80)]],
-    category: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(40)]],
-    description: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(1000)]],
-    price: ['', [Validators.required, priceValidator]],
-    badge: ['', Validators.maxLength(20)],
-    image: ['', [Validators.maxLength(500), Validators.pattern(HTTPS_URL_PATTERN)]],
-    buyUrl: ['', [Validators.maxLength(500), Validators.pattern(HTTPS_URL_PATTERN)]],
-    active: [false]
-  });
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
@@ -399,7 +379,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -882,75 +862,6 @@ export class PortalPage {
       return this.demoAction('You do not have permission to manage news');
     }
     this.demoAction('News article deleted');
-  }
-
-  // Real shop admin. Buttons follow shopCan (sent by the server); the server checks again.
-  private loadManageProducts(): void {
-    this.http
-      .get<{ products: ManagedProduct[]; can: ShopPermissions }>(`${API_URL}/shop/manage`, { withCredentials: true })
-      .subscribe({
-        next: response => { this.realProducts.set(response.products); this.shopCan.set(response.can); },
-        error: () => this.modal.open({ title: 'Could not load products', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
-      });
-  }
-
-  priceLabel(cents: number): string { return `$${centsToDollars(cents)}`; }
-
-  openProductEditor(product?: ManagedProduct): void {
-    this.editingProductId.set(product ? product.id : 'new');
-    this.productForm.reset(product
-      ? { name: product.name, category: product.category, description: product.description, price: centsToDollars(product.price), badge: product.badge, image: product.image, buyUrl: product.buyUrl, active: product.active }
-      : { name: '', category: '', description: '', price: '', badge: '', image: '', buyUrl: '', active: false });
-  }
-
-  closeProductEditor(): void { this.editingProductId.set(null); }
-
-  saveProduct(): void {
-    this.productForm.markAllAsTouched();
-    const editing = this.editingProductId();
-    const value = this.productForm.getRawValue();
-    // The one place where the typed dollars become whole cents.
-    const price = dollarsToCents(value.price);
-    if (!editing || this.productForm.invalid || price === null) return;
-    if (editing === 'new' ? !this.shopCan().create : !this.shopCan().edit) return;
-
-    const body = {
-      name: value.name.trim(),
-      category: value.category.trim(),
-      description: value.description.trim(),
-      price,
-      badge: value.badge.trim(),
-      image: value.image.trim(),
-      buyUrl: value.buyUrl.trim(),
-      active: value.active
-    };
-    const request = editing === 'new'
-      ? this.http.post(`${API_URL}/shop`, body, { withCredentials: true })
-      : this.http.patch(`${API_URL}/shop/${editing}`, body, { withCredentials: true });
-    request.subscribe({
-      next: () => {
-        this.closeProductEditor();
-        this.loadManageProducts();
-        this.modal.open({ title: 'Product saved', message: body.active ? 'The product is visible in the shop.' : 'The product is saved but hidden from the shop.', tone: 'success' });
-      },
-      error: (error: HttpErrorResponse) => this.modal.open({ title: 'Product not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-    });
-  }
-
-  requestDeleteProduct(product: ManagedProduct): void {
-    if (!this.shopCan().delete) return;
-    this.modal.open({
-      title: 'Delete product',
-      message: `Delete “${product.name}”? This cannot be undone.`,
-      tone: 'warning',
-      confirmLabel: 'Delete',
-      onConfirm: () => this.http
-        .delete(`${API_URL}/shop/${product.id}`, { withCredentials: true })
-        .subscribe({
-          next: () => { this.closeProductEditor(); this.loadManageProducts(); this.modal.open({ title: 'Product deleted', message: 'The product was deleted.', tone: 'success' }); },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Product not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
-    });
   }
 
   demoAction(label: string): void {
