@@ -2,19 +2,19 @@ import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
 import {
-  listPendingApplications,
+  listApplications,
   reviewApplication,
   type Decision
 } from "../services/review.service.js";
 
 // GET /api/whitelist/applications
-export const getPendingApplications = async (
+export const getApplications = async (
   _req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
-    const applications = await listPendingApplications();
+    const applications = await listApplications();
 
     res.set("Cache-Control", "no-store");
     res.status(200).json({ success: true, applications });

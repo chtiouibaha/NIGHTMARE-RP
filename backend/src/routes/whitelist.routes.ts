@@ -2,7 +2,7 @@ import { Router } from "express";
 
 import { createApplication } from "../controllers/whitelist.controller.js";
 import {
-  getPendingApplications,
+  getApplications,
   decideApplication
 } from "../controllers/review.controller.js";
 import { authenticate } from "../middleware/auth.middleware.js";
@@ -19,7 +19,7 @@ router.get(
   "/applications",
   authenticate,
   requirePermission("Whitelist Applications", "View"),
-  getPendingApplications
+  getApplications
 );
 
 // Approve an application (staff).

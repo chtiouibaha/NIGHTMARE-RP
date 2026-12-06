@@ -3,14 +3,14 @@ import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { WhitelistApplication } from "../models/WhitelistApplication.js";
 
-export const listPendingApplications = async () => {
-  const applications = await WhitelistApplication.find({ status: "pending" })
-    .sort({ createdAt: 1 })
-    .limit(50)
-    .populate<{ userId: { username: string; displayName: string } | null }>(
-      "userId",
-      "username displayName"
-    )
+type PersonName = { username: string; displayName: string } | null;
+
+export const listApplications = async () => {
+  const applications = await WhitelistApplication.find()
+    .sort({ createdAt: -1 })
+    .limit(200)
+    .populate<{ userId: PersonName }>("userId", "username displayName")
+    .populate<{ reviewedBy?: PersonName }>("reviewedBy", "username displayName")
     .lean();
 
   return applications.map(application => ({
@@ -21,6 +21,10 @@ export const listPendingApplications = async () => {
     age: application.age,
     experience: application.experience,
     scenario: application.scenario,
+    status: application.status,
+    reviewNotes: application.reviewNotes ?? "",
+    reviewer: application.reviewedBy?.displayName ?? null,
+    reviewedAt: application.reviewedAt ?? null,
     createdAt: application.createdAt
   }));
 };
