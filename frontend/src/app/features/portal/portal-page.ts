@@ -150,6 +150,7 @@ export class PortalPage {
   readonly applicationStatusFilter = signal<'all' | DemoApplication['status']>('all');
   readonly selectedApplication = signal<DemoApplication | null>(null);
   readonly realApplications = signal<DemoApplication[]>([]);
+  readonly realPlayers = signal<DemoPlayer[]>([]);
   readonly applicationReviewReason = signal('');
   readonly banSearch = signal('');
   readonly banTypeFilter = signal<'all' | DemoBan['type']>('all');
@@ -236,7 +237,7 @@ export class PortalPage {
   readonly canManageShop = computed(() => this.auth.canManageShop());
   readonly canManageApplications = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManageBans = computed(() => this.auth.canManageBans());
-  readonly canManagePlayers = computed(() => this.auth.canManagePlayers());
+  readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
   readonly canViewStaffOrders = computed(() => this.page() === 'orders' && this.auth.canViewStaffOrders());
   readonly visibleOrders = computed(() => this.store.getVisibleOrders());
@@ -257,9 +258,9 @@ export class PortalPage {
   readonly announcementForm = this.fb.group({ title: ['', Validators.required], message: ['', Validators.required], active: [true], startDate: [''], endDate: [''], showOnHome: [true], dismissible: [true] });
   readonly playerForm = this.fb.group({ name: ['', [Validators.required, Validators.minLength(2)]], characterName: [''], accountStatus: ['Active' as PlayerAccountStatus, Validators.required] });
 
-  readonly playerRoles = computed(() => [...new Set(this.store.players().map(player => player.role))]);
+  readonly playerRoles = computed(() => [...new Set(this.realPlayers().map(player => player.role))]);
   readonly filteredPlayers = computed(() => {
-    return filterDemoPlayers(this.store.players(), this.playerSearch(), this.playerWhitelistFilter(), this.playerStatusFilter(), this.playerRoleFilter(), this.playerSort());
+    return filterDemoPlayers(this.realPlayers(), this.playerSearch(), this.playerWhitelistFilter(), this.playerStatusFilter(), this.playerRoleFilter(), this.playerSort());
   });
   readonly pagedPlayers = computed(() => {
     const start = (this.playerPage() - 1) * this.playerPageSize;
@@ -424,7 +425,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers();});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -714,6 +715,29 @@ export class PortalPage {
       confirmLabel: decision,
       onConfirm: () => this.commitApplicationDecision(application.id, decision, reason)
     });
+  }
+
+    private loadPlayers(): void {
+    this.http
+      .get<{ players: { id: string; username: string; displayName: string; role: string; accountStatus: string; whitelistStatus: string; createdAt?: string }[] }>(`${API_URL}/players`, { withCredentials: true })
+      .subscribe({
+        next: response => {
+          this.realPlayers.set(response.players.map(item => ({
+            id: item.id,
+            name: item.displayName,
+            discord: item.username,
+            citizenId: '—',
+            registeredAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—',
+            whitelistStatus: item.whitelistStatus === 'approved' ? 'Whitelisted' : item.whitelistStatus === 'pending' ? 'Pending' : 'Not whitelisted',
+            accountStatus: item.accountStatus === 'active' ? 'Active' : 'Suspended',
+            role: item.role,
+            lastActivity: '—',
+            whitelistHistory: [],
+            moderationHistory: []
+          })));
+        },
+        error: () => this.modal.open({ title: 'Could not load players', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+      });
   }
 
     private loadApplications(): void {

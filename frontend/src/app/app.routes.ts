@@ -4,6 +4,7 @@ import { PortalPage } from './features/portal/portal-page';
 import { authenticatedRouteGuard, staffRouteGuard } from './core/auth/staff-route.guard';
 import { Players } from './features/players/players';
 import { applicationsGuard } from './core/auth/applications.guard';
+import { playersGuard } from './core/auth/players.guard';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -24,8 +25,7 @@ export const routes: Routes = [
   { path: 'portal/notifications', component: PortalPage, canActivate: [authenticatedRouteGuard], data: { page: 'notifications' } },
   { path: 'tickets', component: PortalPage, canActivate: [authenticatedRouteGuard], data: { page: 'tickets', ticketMode: 'player' } },
   { path: 'admin/applications', component: PortalPage, canActivate: [applicationsGuard], data: { page: 'applications' } },
-  { path: 'admin/players', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'players' } },
-  { path: 'admin/applications', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'applications' } },
+  { path: 'admin/players', component: PortalPage, canActivate: [playersGuard], data: { page: 'players' } },
   { path: 'admin/bans', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'bans' } },
   { path: 'admin/roles', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'roles' } },
   { path: 'admin/shop', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'shop-admin' } },
