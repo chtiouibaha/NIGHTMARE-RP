@@ -7,6 +7,9 @@ export interface IWhitelistApplication extends Document {
   experience: string;
   scenario: string;
   status: "pending" | "approved" | "rejected";
+  reviewNotes?: string;
+  reviewedBy?: mongoose.Types.ObjectId;
+  reviewedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,7 +26,10 @@ const whitelistApplicationSchema = new Schema<IWhitelistApplication>(
       enum: ["pending", "approved", "rejected"],
       default: "pending",
       required: true
-    }
+    },
+    reviewNotes: { type: String, trim: true },
+    reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    reviewedAt: { type: Date }
   },
   { timestamps: true, versionKey: false }
 );

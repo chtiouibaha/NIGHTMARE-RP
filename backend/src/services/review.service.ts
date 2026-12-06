@@ -30,7 +30,9 @@ export type Decision = "approved" | "rejected";
 // Returns false when there is no pending application with this ID.
 export const reviewApplication = async (
   applicationId: string,
-  decision: Decision
+  decision: Decision,
+  reviewerId: string,
+  notes: string
 ): Promise<boolean> => {
   if (!mongoose.isValidObjectId(applicationId)) {
     return false;
@@ -42,7 +44,14 @@ export const reviewApplication = async (
   await mongoose.connection.transaction(async session => {
     const application = await WhitelistApplication.findOneAndUpdate(
       { _id: applicationId, status: "pending" },
-      { $set: { status: decision } },
+      {
+        $set: {
+          status: decision,
+          reviewNotes: notes,
+          reviewedBy: reviewerId,
+          reviewedAt: new Date()
+        }
+      },
       { returnDocument: "after", session }
     );
 
