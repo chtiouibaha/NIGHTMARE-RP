@@ -1,5 +1,5 @@
 import { DemoApplication, DemoAuditEvent, DemoBan, DemoPlayer, DemoTicket, DemoUnbanRequest } from '../../core/data/demo-store';
-import { aggregatePlayerHistory, filterAuditEvents, filterDemoFiveMPlayers, filterDemoFiveMResources, filterDemoPlayers, filterDemoTickets } from './portal-page';
+import { aggregatePlayerHistory, filterDemoFiveMPlayers, filterDemoFiveMResources, filterDemoPlayers, filterDemoTickets } from './portal-page';
 import { DemoFiveMOnlinePlayer, DemoFiveMResource } from '../../core/data/demo-fivem.service';
 
 const players: DemoPlayer[] = [
@@ -24,20 +24,6 @@ describe('player management filtering', () => {
   it('sorts in both directions', () => {
     expect(filterDemoPlayers(players, '', 'all', 'all', 'all', sort).map(player => player.name)).toEqual(['Alex Morgan', 'Morgan Hayes', 'Taylor Reed']);
     expect(filterDemoPlayers(players, '', 'all', 'all', 'all', { ...sort, direction: 'desc' }).map(player => player.name)).toEqual(['Taylor Reed', 'Morgan Hayes', 'Alex Morgan']);
-  });
-});
-
-describe('audit log filtering', () => {
-  const events: DemoAuditEvent[] = [
-    { id: 'AUD-1', actorName: 'Alex Morgan', actorRole: 'Owner', actionType: 'News article created', targetType: 'NewsArticle', targetId: 'ANN-1', description: 'Created city update', timestamp: '2026-12-03T10:00:00.000Z', status: 'Success' },
-    { id: 'AUD-2', actorName: 'Jordan Blake', actorRole: 'Supervisor', actionType: 'Whitelist approved', targetType: 'Application', targetId: 'APP-1', description: 'Approved Morgan Hayes', timestamp: '2026-12-02T10:00:00.000Z', status: 'Success' }
-  ];
-
-  it('searches, filters by role/date, and sorts audit events', () => {
-    const sort = { key: 'timestamp' as const, direction: 'desc' as const };
-    expect(filterAuditEvents(events, 'Morgan Hayes', 'all', 'all', '', sort).map(event => event.id)).toEqual(['AUD-2']);
-    expect(filterAuditEvents(events, '', 'all', 'Owner', '2026-12-03', sort).map(event => event.id)).toEqual(['AUD-1']);
-    expect(filterAuditEvents(events, '', 'Whitelist approved', 'all', '', { key: 'actionType', direction: 'asc' }).length).toBe(1);
   });
 });
 

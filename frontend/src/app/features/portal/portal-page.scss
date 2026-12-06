@@ -151,12 +151,6 @@
 .unban-meta > div {display:flex;flex-direction:column;gap:5px;padding:14px;background:#0b0b0b;border:1px solid var(--color-border);border-radius:var(--radius-md)}
 .unban-meta span {color:var(--color-text-muted);font-size:10px}
 .unban-meta strong {font-size:12px;line-height:1.5}
-.audit-management {display:grid;gap:18px}
-.audit-filters {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.audit-filters select, .audit-filters input[type=date] {min-height:42px;padding:0 12px;background:#090909;border:1px solid var(--color-border);border-radius:var(--radius-md);color:var(--color-text);font-size:12px;color-scheme:dark}
-.audit-table {min-width:900px}
-.audit-table td strong {display:block;font-size:12px;color:#fff}
-.audit-table td small {display:block;margin-top:3px;color:var(--color-text-muted);font-size:10px;line-height:1.4}
 .id-cell {color:var(--color-accent);font-weight:800}
 .integration-grid {display:grid;grid-template-columns:repeat(3, 1fr);gap:18px}
 .integration-card h3 {margin:14px 0 10px;font-size:18px}

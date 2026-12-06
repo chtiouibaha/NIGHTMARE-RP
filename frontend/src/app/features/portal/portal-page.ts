@@ -19,6 +19,7 @@ import { CartService, priceCart } from '../../core/shop/cart.service';
 import { PublicArticle } from './pages/news/public-article';
 import { NewsPage } from './pages/news/news-page';
 import { NewsDetailPage } from './pages/news/news-detail-page';
+import { AuditPage } from './pages/audit/audit-page';
 
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
@@ -29,7 +30,6 @@ type PageKey =
 
 interface DemoRow { id: string; cells: string[]; status: string; }
 type PlayerSortKey = 'name' | 'registeredAt' | 'lastActivity';
-type AuditSortKey = 'timestamp' | 'actionType' | 'actorName';
 
 // A product as GET /api/shop/manage returns it (price in cents).
 interface ManagedProduct { id: string; slug: string; name: string; category: string; description: string; price: number; currency: string; badge: string; image: string; buyUrl: string; active: boolean; createdBy: string | null; }
@@ -95,14 +95,6 @@ export function aggregatePlayerHistory(player: DemoPlayer, applications: DemoApp
   return entries.sort((left, right) => (Date.parse(right.timestamp) || 0) - (Date.parse(left.timestamp) || 0));
 }
 
-export function filterAuditEvents(events: DemoAuditEvent[], query: string, action: string, role: string, date: string, sort: { key: AuditSortKey; direction: 'asc' | 'desc' }): DemoAuditEvent[] {
-  const normalized = query.trim().toLowerCase();
-  return events.filter(event => (!normalized || `${event.actorName} ${event.targetType} ${event.targetId} ${event.description} ${event.actionType}`.toLowerCase().includes(normalized)) && (action === 'all' || event.actionType === action) && (role === 'all' || event.actorRole === role) && (!date || event.timestamp.startsWith(date))).sort((left, right) => {
-    const result = left[sort.key].localeCompare(right[sort.key]);
-    return sort.direction === 'asc' ? result : -result;
-  });
-}
-
 export function filterDemoPlayers(
   players: DemoPlayer[],
   query: string,
@@ -126,7 +118,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -190,17 +182,6 @@ export class PortalPage {
   readonly banReviewReason = signal('');
   readonly submitting = signal(false);
   readonly authState = signal<'idle' | 'loading' | 'error' | 'denied' | 'unverified'>('idle');
-  readonly auditSearch = signal('');
-  readonly auditActionFilter = signal('all');
-  readonly auditRoleFilter = signal('all');
-  readonly auditDateFilter = signal('');
-  readonly auditSort = signal<{ key: AuditSortKey; direction: 'asc' | 'desc' }>({ key: 'timestamp', direction: 'desc' });
-  readonly auditPage = signal(1);
-  readonly auditPageSize = 8;
-  readonly selectedAuditEvent = signal<DemoAuditEvent | null>(null);
-  readonly realAuditEvents = signal<DemoAuditEvent[]>([]);
-  readonly auditLoadedPage = signal(0);
-  readonly auditHasMore = signal(false);
   readonly ticketMode = signal<'player' | 'staff'>('player');
   readonly ticketSearch = signal('');
   readonly ticketStatusFilter = signal<'all' | DemoTicketStatus>('all');
@@ -318,11 +299,6 @@ export class PortalPage {
     return this.store.unbanRequests().filter(request => (!query || `${request.applicant} ${request.reason} ${request.id}`.toLowerCase().includes(query)) && (status === 'all' || request.status === status));
   });
   readonly publishedNews = computed(() => this.store.getPublishedNews());
-  readonly filteredAuditEvents = computed(() => filterAuditEvents(this.realAuditEvents(), this.auditSearch(), this.auditActionFilter(), this.auditRoleFilter(), this.auditDateFilter(), this.auditSort()));
-  readonly pagedAuditEvents = computed(() => { const start = (this.auditPage() - 1) * this.auditPageSize; return this.filteredAuditEvents().slice(start, start + this.auditPageSize); });
-  readonly auditPageCount = computed(() => Math.max(1, Math.ceil(this.filteredAuditEvents().length / this.auditPageSize)));
-  readonly auditActionTypes = computed(() => [...new Set(this.realAuditEvents().map(event => event.actionType))]);
-  readonly auditRoles = computed(() => [...new Set(this.realAuditEvents().map(event => event.actorRole))]);
   readonly filteredTickets = computed(() => filterDemoTickets(this.store.getVisibleTickets(), this.ticketSearch(), this.ticketStatusFilter(), this.ticketCategoryFilter(), this.ticketPriorityFilter(), this.ticketAssignedFilter(), this.ticketSort()));
   readonly canViewFiveM = computed(() => this.fivem.canView());
   readonly filteredFiveMPlayers = computed(() => filterDemoFiveMPlayers(this.canViewFiveM() ? this.fivem.onlinePlayers : [], this.fivemPlayerSearch(), this.fivemPlayerStatus()));
@@ -445,7 +421,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -559,14 +535,6 @@ export class PortalPage {
   setBanSort(key: 'playerName' | 'startDate' | 'expiryDate'): void { const current = this.banSort(); this.banSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }); }
   setUnbanSearch(value: string): void { this.unbanSearch.set(value); }
   setUnbanStatusFilter(value: string): void { this.unbanStatusFilter.set(value as 'all' | 'Pending' | 'Approved' | 'Rejected'); }
-  setAuditSearch(value: string): void { this.auditSearch.set(value); this.auditPage.set(1); }
-  setAuditActionFilter(value: string): void { this.auditActionFilter.set(value); this.auditPage.set(1); }
-  setAuditRoleFilter(value: string): void { this.auditRoleFilter.set(value); this.auditPage.set(1); }
-  setAuditDateFilter(value: string): void { this.auditDateFilter.set(value); this.auditPage.set(1); }
-  setAuditSort(key: AuditSortKey): void { const current = this.auditSort(); this.auditSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }); }
-  setAuditPage(page: number): void { this.auditPage.set(Math.min(Math.max(page, 1), this.auditPageCount())); }
-  openAuditDetails(event: DemoAuditEvent): void { this.selectedAuditEvent.set(event); }
-  closeAuditDetails(): void { this.selectedAuditEvent.set(null); }
   setTicketSearch(value: string): void { this.ticketSearch.set(value); this.ticketPage.set(1); }
   setTicketStatusFilter(value: string): void { this.ticketStatusFilter.set(value as 'all' | DemoTicketStatus); this.ticketPage.set(1); }
   setTicketCategoryFilter(value: string): void { this.ticketCategoryFilter.set(value as 'all' | DemoTicketCategory); this.ticketPage.set(1); }
@@ -819,36 +787,6 @@ export class PortalPage {
         error: () => this.modal.open({ title: 'Could not load news', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
       });
   }
-
-  // Page 1 replaces the list; later pages add older events at the end.
-  loadAuditLogs(page: number): void {
-    this.http
-      .get<{ page: number; hasMore: boolean; logs: { id: string; isSystem: boolean; actorName: string | null; actorRole: string; actionType: string; targetType: string; targetId: string; description: string; previousValues: Record<string, string> | null; newValues: Record<string, string> | null; timestamp: string }[] }>(`${API_URL}/audit-logs`, { params: { page }, withCredentials: true })
-      .subscribe({
-        next: response => {
-          const events: DemoAuditEvent[] = response.logs.map(item => ({
-            id: item.id,
-            actorName: item.isSystem ? this.tr('System', 'النظام') : item.actorName ?? this.tr('Deleted account', 'حساب محذوف'),
-            actorRole: item.isSystem ? this.tr('System', 'النظام') : item.actorRole,
-            actionType: item.actionType,
-            targetType: item.targetType,
-            targetId: item.targetId,
-            description: item.description,
-            timestamp: item.timestamp,
-            previousValues: item.previousValues ?? undefined,
-            newValues: item.newValues ?? undefined,
-            status: 'Success'
-          }));
-          this.realAuditEvents.update(current => (page === 1 ? events : [...current, ...events]));
-          this.auditLoadedPage.set(response.page);
-          this.auditHasMore.set(response.hasMore);
-          if (page === 1) this.auditPage.set(1);
-        },
-        error: () => this.modal.open({ title: 'Could not load audit logs', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
-      });
-  }
-
-  loadOlderAuditLogs(): void { this.loadAuditLogs(this.auditLoadedPage() + 1); }
 
     private loadBans(): void {
     this.http
