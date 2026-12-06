@@ -1,0 +1,16 @@
+// Styles used only by the whitelist applications page (/admin/applications). Shared portal styles live in src/styles/_portal-shared.scss.
+:host {display:block}
+.applications-management {display:grid;gap:18px}
+.applications-toolbar, .application-filters {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.applications-toolbar p {margin:6px 0 0;font-size:12px}
+.applications-toolbar .search-input {max-width:360px}
+.application-filters select {min-height:42px;padding:0 12px;background:#090909;border:1px solid var(--color-border);border-radius:var(--radius-md);color:var(--color-text);font-size:12px}
+.application-table {min-width:760px}
+.application-table td:first-child {display:flex;flex-direction:column;gap:3px}
+.application-table td:first-child small {color:var(--color-text-muted);font-size:10px}
+.application-answers {padding-top:18px;border-top:1px solid var(--color-border)}
+.application-answers h3 {margin:0 0 14px;font-size:16px}
+.application-answers dl {display:grid;grid-template-columns:180px 1fr;gap:10px 18px;margin:0}
+.application-answers dt {color:var(--color-text-muted);font-size:11px}
+.application-answers dd {margin:0;color:var(--color-text-secondary);font-size:12px;line-height:1.65}
+@media (max-width: 760px) {.application-answers dl {grid-template-columns:1fr;gap:5px} .application-answers dd {margin-bottom:10px}}

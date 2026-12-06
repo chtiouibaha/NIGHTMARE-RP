@@ -23,6 +23,7 @@ import { AuditPage } from './pages/audit/audit-page';
 import { LoginPage } from './pages/login/login-page';
 import { WhitelistPage } from './pages/whitelist/whitelist-page';
 import { AdminPage } from './pages/admin/admin-page';
+import { ApplicationsPage } from './pages/applications/applications-page';
 import { RULES } from './content';
 
 type PageKey =
@@ -122,7 +123,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -157,10 +158,6 @@ export class PortalPage {
   readonly selectedPlayer = signal<DemoPlayer | null>(null);
   readonly playerEditMode = signal(false);
   readonly playerEditError = signal('');
-  readonly applicationSearch = signal('');
-  readonly applicationStatusFilter = signal<'all' | DemoApplication['status']>('all');
-  readonly selectedApplication = signal<DemoApplication | null>(null);
-  readonly realApplications = signal<DemoApplication[]>([]);
   readonly realPlayers = signal<DemoPlayer[]>([]);
   readonly realBans = signal<DemoBan[]>([]);
   readonly realNews = signal<DemoNewsArticle[]>([]);
@@ -172,7 +169,6 @@ export class PortalPage {
   readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
   readonly roleChoice = signal('');
   readonly isOwner = computed(() => this.session.user()?.role === 'Owner');
-  readonly applicationReviewReason = signal('');
   readonly banSearch = signal('');
   readonly banTypeFilter = signal<'all' | DemoBan['type']>('all');
   readonly banStatusFilter = signal<'all' | DemoBan['status']>('all');
@@ -245,7 +241,6 @@ export class PortalPage {
     buyUrl: ['', [Validators.maxLength(500), Validators.pattern(HTTPS_URL_PATTERN)]],
     active: [false]
   });
-  readonly canManageApplications = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
@@ -266,14 +261,6 @@ export class PortalPage {
     return this.filteredPlayers().slice(start, start + this.playerPageSize);
   });
   readonly playerPageCount = computed(() => Math.max(1, Math.ceil(this.filteredPlayers().length / this.playerPageSize)));
-  readonly filteredApplications = computed(() => {
-    const query = this.applicationSearch().trim().toLowerCase();
-    const status = this.applicationStatusFilter();
-    return this.realApplications().filter(application =>
-      (!query || `${application.applicantName} ${application.discord} ${application.id}`.toLowerCase().includes(query))
-      && (status === 'all' || application.status === status)
-    );
-  });
   readonly filteredBans = computed(() => {
     const query = this.banSearch().trim().toLowerCase();
     const type = this.banTypeFilter();
@@ -412,7 +399,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -515,11 +502,6 @@ export class PortalPage {
       || event.targetType === 'Ban' && this.store.bans().some(ban => ban.id === event.targetId && ban.playerId === player.id)
       || event.targetType === 'UnbanRequest' && this.store.unbanRequests().some(request => request.id === event.targetId && request.playerId === player.id);
   }
-  setApplicationSearch(value: string): void { this.applicationSearch.set(value); }
-  setApplicationStatusFilter(value: string): void { this.applicationStatusFilter.set(value as 'all' | DemoApplication['status']); }
-  openApplicationDetails(application: DemoApplication): void { this.selectedApplication.set(application); this.applicationReviewReason.set(application.notes); }
-  closeApplicationDetails(): void { this.selectedApplication.set(null); this.applicationReviewReason.set(''); }
-  setApplicationReviewReason(value: string): void { this.applicationReviewReason.set(value); }
   setBanSearch(value: string): void { this.banSearch.set(value); }
   setBanTypeFilter(value: string): void { this.banTypeFilter.set(value as 'all' | DemoBan['type']); }
   setBanStatusFilter(value: string): void { this.banStatusFilter.set(value as 'all' | DemoBan['status']); }
@@ -705,22 +687,6 @@ export class PortalPage {
     this.modal.open({ title: `Unban request ${decision.toLowerCase()}`, message: 'The unban decision and ban history were saved locally.', tone: 'success' });
   }
 
-  requestApplicationDecision(application: DemoApplication, decision: 'Approved' | 'Rejected'): void {
-    if (!this.canManageApplications()) return;
-    const reason = this.applicationReviewReason().trim();
-    if (decision === 'Rejected' && !reason) {
-      this.modal.open({ title: 'Rejection reason required', message: 'Enter a reason in the review notes field before rejecting this application.', tone: 'warning' });
-      return;
-    }
-    this.modal.open({
-      title: `${decision} application`,
-      message: `Confirm ${decision.toLowerCase()}ing ${application.applicantName}'s whitelist application?`,
-      tone: decision === 'Approved' ? 'success' : 'warning',
-      confirmLabel: decision,
-      onConfirm: () => this.commitApplicationDecision(application.id, decision, reason)
-    });
-  }
-
   canChangeRole(player: DemoPlayer): boolean {
     return this.isOwner() && player.role !== 'Owner' && player.id !== this.session.user()?.id;
   }
@@ -877,47 +843,6 @@ export class PortalPage {
       });
   }
 
-    private loadApplications(): void {
-    this.http
-      .get<{ applications: { id: string; username: string | null; displayName: string | null; characterName: string; age?: number; experience: string; scenario?: string; status: 'pending' | 'approved' | 'rejected'; reviewNotes: string; reviewer: string | null; reviewedAt: string | null; createdAt: string }[] }>(`${API_URL}/whitelist/applications`, { withCredentials: true })
-      .subscribe({
-        next: response => {
-          this.realApplications.set(response.applications.map(item => {
-            const status: DemoApplication['status'] = item.status === 'approved' ? 'Approved' : item.status === 'rejected' ? 'Rejected' : 'Pending';
-            return {
-              id: item.id,
-              playerId: '',
-              applicantName: item.displayName ?? 'Unknown',
-              discord: item.username ?? '',
-              applicationDate: new Date(item.createdAt).toLocaleString(),
-              status,
-              reviewer: item.reviewer ?? '—',
-              reviewDate: item.reviewedAt ? new Date(item.reviewedAt).toLocaleString() : '—',
-              decision: status === 'Pending' ? '—' : status,
-              notes: item.reviewNotes,
-              answers: { characterName: item.characterName, age: String(item.age ?? '—'), experience: item.experience, scenario: item.scenario ?? '—', agreement: 'Accepted' }
-            };
-          }));
-        },
-        error: () => this.modal.open({ title: 'Could not load applications', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
-      });
-  }
-
-  private commitApplicationDecision(id: string, decision: 'Approved' | 'Rejected', notes: string): void {
-    const action = decision === 'Approved' ? 'approve' : 'reject';
-
-    this.http
-      .post(`${API_URL}/whitelist/applications/${id}/${action}`, { notes }, { withCredentials: true })
-      .subscribe({
-        next: () => {
-          this.closeApplicationDetails();
-          this.loadApplications();
-          this.session.load();
-          this.modal.open({ title: `Application ${decision.toLowerCase()}`, message: 'The decision was saved.', tone: 'success' });
-        },
-                error: (error: HttpErrorResponse) => this.modal.open({ title: 'Decision not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-      });
-  }
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
 
   // The real cart arrives in step 4. Nothing is added anywhere for now.
