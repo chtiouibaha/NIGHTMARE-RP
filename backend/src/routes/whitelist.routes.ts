@@ -8,11 +8,18 @@ import {
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTrustedOrigin } from "../middleware/origin.middleware.js";
 import { requirePermission } from "../middleware/permission.middleware.js";
+import { applicationLimiter } from "../middleware/rate-limit.middleware.js";
 
 const router = Router();
 
 // Submit a whitelist application.
-router.post("/applications", requireTrustedOrigin, authenticate, createApplication);
+router.post(
+  "/applications",
+  applicationLimiter,
+  requireTrustedOrigin,
+  authenticate,
+  createApplication
+);
 
 // List pending applications (staff).
 router.get(
