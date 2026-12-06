@@ -1,0 +1,71 @@
+import mongoose from "mongoose";
+
+import { User } from "../models/User.js";
+import { WhitelistApplication } from "../models/WhitelistApplication.js";
+
+export const listPendingApplications = async () => {
+  const applications = await WhitelistApplication.find({ status: "pending" })
+    .sort({ createdAt: 1 })
+    .limit(50)
+    .populate<{ userId: { username: string; displayName: string } | null }>(
+      "userId",
+      "username displayName"
+    )
+    .lean();
+
+  return applications.map(application => ({
+    id: application._id.toString(),
+    username: application.userId?.username ?? null,
+    displayName: application.userId?.displayName ?? null,
+    characterName: application.characterName,
+    backstory: application.backstory,
+    experience: application.experience,
+    createdAt: application.createdAt
+  }));
+};
+
+export type Decision = "approved" | "rejected";
+
+// Returns false when there is no pending application with this ID.
+export const reviewApplication = async (
+  applicationId: string,
+  decision: Decision
+): Promise<boolean> => {
+  if (!mongoose.isValidObjectId(applicationId)) {
+    return false;
+  }
+
+  let reviewed = false;
+
+  // Both documents change together, or neither does.
+  await mongoose.connection.transaction(async session => {
+    const application = await WhitelistApplication.findOneAndUpdate(
+      { _id: applicationId, status: "pending" },
+      { $set: { status: decision } },
+      { returnDocument: "after", session }
+    );
+
+    reviewed = application !== null;
+
+    if (!application) {
+      return;
+    }
+
+    await User.updateOne(
+      { _id: application.userId },
+      { $set: { whitelistStatus: decision } },
+      { session }
+    );
+
+    // Promote ordinary citizens only; staff keep their role.
+    if (decision === "approved") {
+      await User.updateOne(
+        { _id: application.userId, role: "Citizen" },
+        { $set: { role: "Whitelisted Citizen" } },
+        { session }
+      );
+    }
+  });
+
+  return reviewed;
+};
