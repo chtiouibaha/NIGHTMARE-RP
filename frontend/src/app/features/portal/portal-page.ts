@@ -21,6 +21,8 @@ import { NewsPage } from './pages/news/news-page';
 import { NewsDetailPage } from './pages/news/news-detail-page';
 import { AuditPage } from './pages/audit/audit-page';
 import { LoginPage } from './pages/login/login-page';
+import { WhitelistPage } from './pages/whitelist/whitelist-page';
+import { RULES } from './content';
 
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
@@ -119,7 +121,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -135,7 +137,6 @@ export class PortalPage {
   private readonly modal = inject(DemoModalService);
   private readonly http = inject(HttpClient);
   readonly session = inject(SessionService);
-  readonly sendingApplication = signal(false);
 
   readonly page = signal<PageKey>((this.route.snapshot.data['page'] as PageKey) || 'concept');
   // The URL path of this page, for example '/admin/audit' (two routes can share one page key).
@@ -209,15 +210,6 @@ export class PortalPage {
   readonly selectedRole = signal<DemoRole | null>(null);
   readonly roleDraft = signal<Partial<Record<PermissionModule, PermissionAction[]>> | null>(null);
   readonly roleOrder: DemoRole[] = ['Owner', 'Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
-
-  readonly whitelistForm = this.fb.group({
-    characterName: ['', [Validators.required, Validators.minLength(3)]],
-    age: [null as number | null, [Validators.required, Validators.min(18), Validators.max(99)]],
-    experience: ['', [Validators.required, Validators.minLength(30)]],
-    scenario: ['', [Validators.required, Validators.minLength(50)]],
-    agree: [false, Validators.requiredTrue]
-  });
-
 
   readonly settingsForm = this.fb.group({
     displayName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(40)]],
@@ -1045,31 +1037,6 @@ export class PortalPage {
     });
   }
 
-      submitWhitelist(): void {
-    this.whitelistForm.markAllAsTouched();
-    if (this.whitelistForm.invalid || this.sendingApplication()) return;
-    this.sendingApplication.set(true);
-
-    this.http
-      .post(`${API_URL}/whitelist/applications`, this.whitelistForm.getRawValue(), { withCredentials: true })
-      .subscribe({
-        next: () => {
-          this.sendingApplication.set(false);
-          this.whitelistForm.reset();
-          this.session.load();
-          this.modal.open({ title: this.tr('Application submitted', 'تم إرسال الطلب'), message: this.tr('Your application is waiting for staff review.', 'طلبك في انتظار مراجعة الإدارة.'), tone: 'success' });
-        },
-        error: (error: HttpErrorResponse) => {
-          this.sendingApplication.set(false);
-          const message = error.status === 401 ? this.tr('Please log in with Discord first.', 'يرجى تسجيل الدخول عبر ديسكورد أولاً.')
-            : error.status === 409 ? this.tr('You already have a pending or approved application.', 'لديك طلب قيد المراجعة أو مقبول بالفعل.')
-            : error.status === 400 ? this.tr('Check your answers and their length.', 'تحقق من إجاباتك وطولها.')
-            : this.tr('Could not send the application.', 'تعذر إرسال الطلب.');
-          this.modal.open({ title: this.tr('Application not sent', 'لم يتم إرسال الطلب'), message, tone: 'warning' });
-        }
-      });
-  }
-
   demoAction(label: string): void {
     if (this.page() === 'announcements' && !this.auth.canManageNews() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
     this.modal.open({ title: this.tr(label, label), message: this.tr(label + ' is a preview action. No backend request was made and no data was changed on a server.', 'هذا إجراء تجريبي. لم يتم إرسال طلب إلى الخادم ولم يتم تغيير أي بيانات على خادم.'), tone: 'info' });
@@ -1099,13 +1066,7 @@ export class PortalPage {
     return map[this.page()] ?? [];
   }
 
-  readonly rules = [
-    ['Respect & conduct', 'Treat every player with respect. Harassment, discrimination, threats and disruptive behaviour are not acceptable.'],
-    ['Roleplay integrity', 'Stay in character during active scenes. Do not use out-of-character knowledge to influence your character’s decisions.'],
-    ['Value of life', 'Act with a realistic regard for your character’s safety and the consequences of dangerous situations.'],
-    ['Fair play', 'Exploits, cheating, abuse of bugs and unauthorized third-party advantages are prohibited.'],
-    ['Staff & reports', 'Follow reasonable staff instructions and use the appropriate reporting channels for disputes.']
-  ];
+  readonly rules = RULES;
 
   readonly activities = [
     ['01', 'Emergency services', 'Work with other citizens in structured public-service roleplay.'],

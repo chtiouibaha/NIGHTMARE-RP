@@ -31,13 +31,6 @@
 .accordion-item .accordion-item p {padding:0 20px 20px 58px;margin:0;font-size:14px}
 .status-line {margin-top:18px;color:var(--color-text-muted);font-size:12px}
 .status-dot {display:inline-block;width:7px;height:7px;border-radius:50%;background:#e2a43b;margin-right:8px}
-.form-layout {display:grid;grid-template-columns:0.75fr 1.25fr;gap:22px;align-items:start}
-.form-aside {position:sticky;top:96px}
-.form-aside h2 {font-size:26px}
-.mini-status {margin-top:35px;padding:16px;background:#0b0b0b;border:1px solid var(--color-border);border-radius:var(--radius-md);display:flex;flex-direction:column;gap:6px}
-.mini-status span {font-size:11px;color:var(--color-text-muted)}
-.mini-status strong {color:var(--color-accent)}
-.form-heading {margin-bottom:5px}
 .shop-toolbar {display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:24px}
 .shop-toolbar p {font-size:12px;margin:6px 0 0}
 .product-grid {display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:20px;align-items:stretch}
@@ -156,7 +149,7 @@
 :host-context([dir=rtl]) .page-hero h1 {letter-spacing:0}
 :host-context([dir=rtl]) .breadcrumbs {flex-direction:row-reverse}
 @media (max-width: 1000px) {.product-grid {grid-template-columns:repeat(2, 1fr)} .admin-layout {grid-template-columns:1fr} .integration-grid {grid-template-columns:repeat(2, 1fr)}}
-@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .form-layout, .hub-grid, .product-detail {grid-template-columns:1fr} .form-aside {position:static} .tile-grid.three {grid-template-columns:1fr} .product-grid {grid-template-columns:1fr 1fr} .product-detail {padding:20px} .product-detail__art {min-height:240px} .accordion-item p {padding-left:20px} .player-detail__grid {grid-template-columns:repeat(2, 1fr)} .unban-meta {grid-template-columns:repeat(2, 1fr)} .application-answers dl {grid-template-columns:1fr;gap:5px} .application-answers dd {margin-bottom:10px}}
+@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .hub-grid, .product-detail {grid-template-columns:1fr} .tile-grid.three {grid-template-columns:1fr} .product-grid {grid-template-columns:1fr 1fr} .product-detail {padding:20px} .product-detail__art {min-height:240px} .accordion-item p {padding-left:20px} .player-detail__grid {grid-template-columns:repeat(2, 1fr)} .unban-meta {grid-template-columns:repeat(2, 1fr)} .application-answers dl {grid-template-columns:1fr;gap:5px} .application-answers dd {margin-bottom:10px}}
 @media (max-width: 520px) {.product-grid, .integration-grid {grid-template-columns:1fr} .page-hero h1 {letter-spacing:-1px}}
 // Also in _portal-shared.scss. Kept here too so it still overrides the page rules above at this width (same order as before).
 @media (max-width: 520px) {.panel {padding:20px}}

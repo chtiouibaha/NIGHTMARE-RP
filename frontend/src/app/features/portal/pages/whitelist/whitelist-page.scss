@@ -1,0 +1,10 @@
+// Styles used only by the whitelist application page (/whitelist). Shared portal styles live in src/styles/_portal-shared.scss.
+:host {display:block}
+.form-layout {display:grid;grid-template-columns:0.75fr 1.25fr;gap:22px;align-items:start}
+.form-aside {position:sticky;top:96px}
+.form-aside h2 {font-size:26px}
+.mini-status {margin-top:35px;padding:16px;background:#0b0b0b;border:1px solid var(--color-border);border-radius:var(--radius-md);display:flex;flex-direction:column;gap:6px}
+.mini-status span {font-size:11px;color:var(--color-text-muted)}
+.mini-status strong {color:var(--color-accent)}
+.form-heading {margin-bottom:5px}
+@media (max-width: 760px) {.form-layout {grid-template-columns:1fr} .form-aside {position:static}}
