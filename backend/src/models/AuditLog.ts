@@ -13,7 +13,10 @@ export const AUDIT_ACTIONS = [
   "news.deleted",
   "announcement.created",
   "announcement.updated",
-  "announcement.deleted"
+  "announcement.deleted",
+  "shop.product_created",
+  "shop.product_updated",
+  "shop.product_deleted"
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -23,7 +26,8 @@ export const AUDIT_TARGETS = [
   "Application",
   "User",
   "NewsArticle",
-  "Announcement"
+  "Announcement",
+  "Product"
 ] as const;
 
 export type AuditTarget = (typeof AUDIT_TARGETS)[number];

@@ -13,6 +13,7 @@ import banRoutes from "./routes/ban.routes.js";
 import newsRoutes from "./routes/news.routes.js";
 import announcementRoutes from "./routes/announcement.routes.js";
 import auditRoutes from "./routes/audit.routes.js";
+import shopRoutes from "./routes/shop.routes.js";
 import { expireDueBans } from "./services/ban.service.js";
 import whitelistRoutes from "./routes/whitelist.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware.js";
@@ -44,6 +45,7 @@ app.use("/api/bans", banRoutes);
 app.use("/api/news", newsRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/audit-logs", auditRoutes);
+app.use("/api/shop", shopRoutes);
 
 app.use("/api/whitelist", whitelistRoutes);
 
