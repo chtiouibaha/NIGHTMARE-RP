@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { User } from "../models/User.js";
+import { recordAudit } from "./audit.service.js";
 
 export const listPlayers = async () => {
   const users = await User.find()
@@ -34,20 +35,54 @@ export type RoleChangeResult = "changed" | "not_found" | "protected";
 
 export const changePlayerRole = async (
   playerId: string,
-  role: AssignableRole
+  role: AssignableRole,
+  actorId: string
 ): Promise<RoleChangeResult> => {
   if (!mongoose.isValidObjectId(playerId)) {
     return "not_found";
   }
 
-  // An Owner's role can never be changed here.
-  const updated = await User.findOneAndUpdate(
-    { _id: playerId, role: { $ne: "Owner" } },
-    { $set: { role } },
-    { returnDocument: "after" }
-  );
+  // The role at the time of the action, for the journal.
+  const actor = await User.findById(actorId).select("role").lean();
 
-  if (updated) {
+  let changed = false;
+
+  // The role change and its journal entry are saved together, or not at all.
+  await mongoose.connection.transaction(async session => {
+    // An Owner's role can never be changed here.
+    // "before" gives the old role, read in the same step as the change.
+    const previous = await User.findOneAndUpdate(
+      { _id: playerId, role: { $ne: "Owner" } },
+      { $set: { role } },
+      { returnDocument: "before", session }
+    )
+      .select("role displayName")
+      .lean();
+
+    changed = previous !== null;
+
+    // Nothing to record when the player already had this role.
+    if (!previous || previous.role === role) {
+      return;
+    }
+
+    // Only the old and the new role go into the values.
+    await recordAudit(
+      {
+        actorId,
+        actorRole: actor?.role ?? "Unknown",
+        actionType: "player.role_changed",
+        targetType: "User",
+        targetId: playerId,
+        description: `Changed the role of ${previous.displayName}`,
+        previousValues: { role: previous.role },
+        newValues: { role }
+      },
+      session
+    );
+  });
+
+  if (changed) {
     return "changed";
   }
 

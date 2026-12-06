@@ -34,6 +34,13 @@ export const updatePlayerRole = async (
   next: NextFunction
 ): Promise<void> => {
   try {
+    const actorId = req.user?.id;
+
+    if (!actorId) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
     const parsed = roleSchema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -43,7 +50,7 @@ export const updatePlayerRole = async (
 
     const playerId = String(req.params.id);
 
-    if (playerId === req.user?.id) {
+    if (playerId === actorId) {
       res.status(403).json({
         success: false,
         message: "You cannot change your own role."
@@ -51,7 +58,7 @@ export const updatePlayerRole = async (
       return;
     }
 
-    const result = await changePlayerRole(playerId, parsed.data.role);
+    const result = await changePlayerRole(playerId, parsed.data.role, actorId);
 
     if (result === "not_found") {
       res.status(404).json({ success: false, message: "Player not found." });
