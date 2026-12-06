@@ -9,6 +9,7 @@ import authRoutes from "./routes/auth.routes.js";
 import playerRoutes from "./routes/player.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import banRoutes from "./routes/ban.routes.js";
+import newsRoutes from "./routes/news.routes.js";
 import { expireDueBans } from "./services/ban.service.js";
 import whitelistRoutes from "./routes/whitelist.routes.js";
 
@@ -32,6 +33,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/players", playerRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/bans", banRoutes);
+app.use("/api/news", newsRoutes);
 
 app.use("/api/whitelist", whitelistRoutes);
 

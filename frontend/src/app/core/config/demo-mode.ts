@@ -5,4 +5,4 @@ import { isDevMode } from '@angular/core';
 export const DEMO_MODE = isDevMode();
 
 // Admin pages that are connected to the real backend.
-export const REAL_ADMIN_PATHS = ['/admin/players', '/admin/applications', '/admin/bans'];
+export const REAL_ADMIN_PATHS = ['/admin/players', '/admin/applications', '/admin/bans', '/admin/announcements'];

@@ -6,6 +6,7 @@ import { Players } from './features/players/players';
 import { applicationsGuard } from './core/auth/applications.guard';
 import { playersGuard } from './core/auth/players.guard';
 import { bansGuard } from './core/auth/bans.guard';
+import { newsGuard } from './core/auth/news.guard';
 import { dashboardGuard } from './core/auth/dashboard.guard';
 
 export const routes: Routes = [
@@ -36,7 +37,7 @@ export const routes: Routes = [
   { path: 'admin/businesses', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'businesses' } },
   { path: 'admin/houses', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'houses' } },
   { path: 'admin/orders', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'orders' } },
-  { path: 'admin/announcements', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'announcements' } },
+  { path: 'admin/announcements', component: PortalPage, canActivate: [newsGuard], data: { page: 'announcements' } },
   { path: 'admin/audit', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'audit' } },
   { path: 'admin/tickets', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'tickets', ticketMode: 'staff' } },
   { path: 'admin/fivem', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'fivem' } },

@@ -14,6 +14,17 @@ import { DEMO_MODE, REAL_ADMIN_PATHS } from '../../core/config/demo-mode';
 import { SessionService } from '../../core/auth/session.service';
 import { API_URL } from '../../core/config/api';
 
+interface PublicArticle {
+  slug: string;
+  title: string;
+  summary: string;
+  content?: string;
+  category: 'update' | 'event' | 'announcement';
+  coverImage: string;
+  publishedAt: string | null;
+  author: string;
+}
+
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
   | 'whitelist' | 'shop' | 'product' | 'cart' | 'checkout' | 'payment' | 'settings' | 'notifications' | 'hub'
@@ -153,6 +164,10 @@ export class PortalPage {
   readonly realApplications = signal<DemoApplication[]>([]);
   readonly realPlayers = signal<DemoPlayer[]>([]);
   readonly realBans = signal<DemoBan[]>([]);
+  readonly realNews = signal<DemoNewsArticle[]>([]);
+  readonly publicNews = signal<PublicArticle[]>([]);
+  readonly publicArticle = signal<PublicArticle | null>(null);
+  readonly newsState = signal<'loading' | 'ready' | 'error'>('loading');
   readonly banPlayerId = signal('');
   readonly banReasonText = signal('');
   readonly banTypeChoice = signal<'temporary' | 'permanent'>('temporary');
@@ -243,7 +258,7 @@ export class PortalPage {
     this.store.products.find(item => item.id === this.slug() || item.id === this.slug().toLowerCase()) ?? this.store.products[0]
   );
 
-  readonly canManageNews = computed(() => this.auth.canManageNews());
+  readonly canManageNews = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManageShop = computed(() => this.auth.canManageShop());
   readonly canManageApplications = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
@@ -370,7 +385,7 @@ export class PortalPage {
       businesses: ['Business management', 'Registered businesses', 'Sample businesses and ownership information.'],
       houses: ['House management', 'Property directory', 'Sample property records for administration.'],
       orders: ['Orders & payments', 'Commerce overview', 'Demo orders only. No payment provider is connected.'],
-      announcements: ['Announcements', 'Community communication', 'Preview how staff announcements will be managed.'],
+      announcements: ['News', 'Community communication', 'Create, edit, publish and delete news articles. Homepage notices are still sample data.'],
       audit: ['Audit logs', 'Administrative activity', 'Sample log events for the future audit system.'],
       tickets: ['Support tickets', 'Help desk', 'Local player and staff support conversations.'],
       fivem: ['FiveM server', 'Server management', 'Read-only demo telemetry for the NIGHTMARE RP FiveM server.'],
@@ -435,7 +450,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') this.loadManageNews();});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -667,17 +682,43 @@ export class PortalPage {
   toggleNewsPreview(): void { this.newsPreview.update(value => !value); }
   saveNews(): void {
     this.newsForm.markAllAsTouched();
-    if (this.newsForm.invalid || !this.auth.canManageNews()) return;
+    if (!this.canManageNews() || !['title', 'summary', 'content', 'category', 'status'].every(key => this.newsForm.get(key)?.valid)) return;
     const value = this.newsForm.getRawValue();
-    const article = { slug: (value.title ?? 'news').toLowerCase().replace(/[^a-z0-9]+/g, '-'), title: value.title!, summary: value.summary!, content: value.content!, category: value.category as DemoNewsArticle['category'], coverImage: value.coverImage ?? '', author: value.author!, publicationDate: value.publicationDate!, status: value.status as DemoNewsArticle['status'], date: value.publicationDate!, description: value.summary! };
-    const saved = this.newsEditorMode() === 'edit' && this.selectedNews() ? this.store.updateNewsArticle(this.selectedNews()!.id, article) : this.store.createNewsArticle(article);
-    if (!saved) return;
-    this.closeNewsEditor();
-    this.modal.open({ title: 'News article saved', message: 'The article was saved to the local demo store.', tone: 'success' });
+    const body = {
+      title: (value.title ?? '').trim(),
+      summary: (value.summary ?? '').trim(),
+      content: (value.content ?? '').trim(),
+      category: String(value.category ?? 'Update').toLowerCase(),
+      coverImage: (value.coverImage ?? '').trim(),
+      status: String(value.status ?? 'Draft').toLowerCase()
+    };
+    const editing = this.newsEditorMode() === 'edit' && this.selectedNews() ? this.selectedNews()!.id : null;
+    const request = editing
+      ? this.http.patch(`${API_URL}/news/${editing}`, body, { withCredentials: true })
+      : this.http.post(`${API_URL}/news`, body, { withCredentials: true });
+    request.subscribe({
+      next: () => {
+        this.closeNewsEditor();
+        this.loadManageNews();
+        this.modal.open({ title: 'News article saved', message: body.status === 'published' ? 'The article is published.' : 'The article was saved as a draft.', tone: 'success' });
+      },
+      error: (error: HttpErrorResponse) => this.modal.open({ title: 'Article not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+    });
   }
   requestDeleteNews(article: DemoNewsArticle): void {
-    if (!this.auth.canManageNews()) return;
-    this.modal.open({ title: 'Delete news article', message: `Delete “${article.title}” from the local news catalogue?`, tone: 'warning', confirmLabel: 'Delete', onConfirm: () => { this.store.deleteNewsArticle(article.id); } });
+    if (!this.canManageNews()) return;
+    this.modal.open({
+      title: 'Delete news article',
+      message: `Delete “${article.title}”? This cannot be undone.`,
+      tone: 'warning',
+      confirmLabel: 'Delete',
+      onConfirm: () => this.http
+        .delete(`${API_URL}/news/${article.id}`, { withCredentials: true })
+        .subscribe({
+          next: () => { this.loadManageNews(); this.modal.open({ title: 'Article deleted', message: 'The article was deleted.', tone: 'success' }); },
+          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Article not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+        })
+    });
   }
   openAnnouncementEditor(announcement?: DemoAnnouncement): void {
     this.selectedAnnouncement.set(announcement ?? { id: 'new', title: '', message: '', active: true, startDate: '', endDate: '', showOnHome: true, dismissible: true });
@@ -752,6 +793,45 @@ export class PortalPage {
           error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
         })
     });
+  }
+
+    private loadPublicNews(): void {
+    this.newsState.set('loading');
+    this.http.get<{ articles: PublicArticle[] }>(`${API_URL}/news`).subscribe({
+      next: response => { this.publicNews.set(response.articles); this.newsState.set('ready'); },
+      error: () => this.newsState.set('error')
+    });
+  }
+
+    private loadPublicArticle(slug: string): void {
+    this.newsState.set('loading');
+    this.publicArticle.set(null);
+    this.http.get<{ article: PublicArticle }>(`${API_URL}/news/article/${encodeURIComponent(slug)}`).subscribe({
+      next: response => { this.publicArticle.set(response.article); this.newsState.set('ready'); },
+      error: () => this.newsState.set('error')
+    });
+  }
+
+    private loadManageNews(): void {
+    this.http
+      .get<{ articles: (PublicArticle & { id: string; status: 'draft' | 'published' })[] }>(`${API_URL}/news/manage`, { withCredentials: true })
+      .subscribe({
+        next: response => this.realNews.set(response.articles.map(item => ({
+          id: item.id,
+          slug: item.slug,
+          title: item.title,
+          summary: item.summary,
+          content: item.content ?? '',
+          category: item.category === 'event' ? 'Event' : item.category === 'announcement' ? 'Announcement' : 'Update',
+          coverImage: item.coverImage,
+          author: item.author,
+          publicationDate: item.publishedAt ? item.publishedAt.slice(0, 10) : '—',
+          status: item.status === 'published' ? 'Published' : 'Draft',
+          date: item.publishedAt ? item.publishedAt.slice(0, 10) : '',
+          description: item.summary
+        }))),
+        error: () => this.modal.open({ title: 'Could not load news', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+      });
   }
 
     private loadBans(): void {
