@@ -151,6 +151,11 @@ export class PortalPage {
   readonly selectedApplication = signal<DemoApplication | null>(null);
   readonly realApplications = signal<DemoApplication[]>([]);
   readonly realPlayers = signal<DemoPlayer[]>([]);
+  readonly realBans = signal<DemoBan[]>([]);
+  readonly banPlayerId = signal('');
+  readonly banReasonText = signal('');
+  readonly banTypeChoice = signal<'temporary' | 'permanent'>('temporary');
+  readonly banDays = signal(7);
   readonly dashboardStats = signal({ players: 0, whitelisted: 0, pendingApplications: 0, suspendedAccounts: 0 });
   readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
   readonly roleChoice = signal('');
@@ -240,7 +245,7 @@ export class PortalPage {
   readonly canManageNews = computed(() => this.auth.canManageNews());
   readonly canManageShop = computed(() => this.auth.canManageShop());
   readonly canManageApplications = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
-  readonly canManageBans = computed(() => this.auth.canManageBans());
+  readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
   readonly canViewStaffOrders = computed(() => this.page() === 'orders' && this.auth.canViewStaffOrders());
@@ -284,7 +289,7 @@ export class PortalPage {
     const type = this.banTypeFilter();
     const status = this.banStatusFilter();
     const sort = this.banSort();
-    return this.store.bans().filter(ban => (!query || `${ban.playerName} ${ban.discord} ${ban.reason} ${ban.id}`.toLowerCase().includes(query)) && (type === 'all' || ban.type === type) && (status === 'all' || ban.status === status)).sort((left, right) => {
+    return this.realBans().filter(ban => (!query || `${ban.playerName} ${ban.discord} ${ban.reason} ${ban.id}`.toLowerCase().includes(query)) && (type === 'all' || ban.type === type) && (status === 'all' || ban.status === status)).sort((left, right) => {
       const result = left[sort.key].localeCompare(right[sort.key]);
       return sort.direction === 'asc' ? result : -result;
     });
@@ -357,7 +362,7 @@ export class PortalPage {
       admin: ['Administration', 'Control center', 'Demo dashboard data. Administrative actions are not connected to a server.'],
       players: ['Player management', 'Citizens directory', 'Review sample player records and their current statuses.'],
       applications: ['Whitelist management', 'Review applications', 'Sample applications for demonstrating administrative workflows.'],
-      bans: ['Ban management', 'Moderation records', 'Sample moderation records. No FiveM enforcement is connected.'],
+      bans: ['Ban management', 'Moderation records', 'Real bans. A banned account cannot log in. In-game (FiveM) enforcement is not connected yet.'],
       roles: ['Discord roles', 'Role configuration', 'Preview role mappings. Discord changes are not executed.'],
       'shop-admin': ['Shop management', 'Manage the catalogue', 'Preview product management and availability controls.'],
       vehicles: ['Vehicle management', 'City vehicle catalogue', 'Sample vehicle records for the administration interface.'],
@@ -429,7 +434,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard();});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); }});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -744,6 +749,81 @@ export class PortalPage {
             this.modal.open({ title: 'Role changed', message: `${player.name} is now ${role}.`, tone: 'success' });
           },
           error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+        })
+    });
+  }
+
+    private loadBans(): void {
+    this.http
+      .get<{ bans: { id: string; playerId: string | null; username: string | null; displayName: string | null; reason: string; type: 'temporary' | 'permanent'; status: 'active' | 'lifted' | 'expired'; startsAt: string; expiresAt: string | null; staffMember: string | null }[] }>(`${API_URL}/bans`, { withCredentials: true })
+      .subscribe({
+        next: response => this.realBans.set(response.bans.map(item => ({
+          id: item.id,
+          playerId: item.playerId ?? '',
+          playerName: item.displayName ?? 'Deleted account',
+          discord: item.username ?? '—',
+          reason: item.reason,
+          type: item.type === 'temporary' ? 'Temporary' : 'Permanent',
+          startDate: item.startsAt,
+          expiryDate: item.expiresAt ?? 'Never',
+          staffMember: item.staffMember ?? '—',
+          status: item.status === 'active' ? 'Active' : item.status === 'lifted' ? 'Lifted' : 'Expired'
+        }))),
+        error: () => this.modal.open({ title: 'Could not load bans', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+      });
+  }
+
+  setBanPlayerId(value: string): void { this.banPlayerId.set(value); }
+  setBanReasonText(value: string): void { this.banReasonText.set(value); }
+  setBanTypeChoice(value: string): void { this.banTypeChoice.set(value === 'permanent' ? 'permanent' : 'temporary'); }
+  setBanDays(value: string): void { this.banDays.set(Math.max(1, Math.min(365, Math.floor(Number(value)) || 1))); }
+
+  submitBan(): void {
+    const playerId = this.banPlayerId();
+    const reason = this.banReasonText().trim();
+    if (!this.canManageBans() || !playerId || reason.length < 5) {
+      this.modal.open({ title: 'Ban not created', message: 'Choose a player and write a reason of at least 5 characters.', tone: 'warning' });
+      return;
+    }
+    const type = this.banTypeChoice();
+    const player = this.realPlayers().find(item => item.id === playerId);
+    const body = type === 'temporary' ? { playerId, reason, type, days: this.banDays() } : { playerId, reason, type };
+    this.modal.open({
+      title: 'Ban player',
+      message: `Ban ${player?.name ?? 'this player'} (${type === 'temporary' ? this.banDays() + ' days' : 'permanent'})? They will be logged out and blocked from logging in.`,
+      tone: 'warning',
+      confirmLabel: 'Ban player',
+      onConfirm: () => this.http
+        .post(`${API_URL}/bans`, body, { withCredentials: true })
+        .subscribe({
+          next: () => {
+            this.banPlayerId.set('');
+            this.banReasonText.set('');
+            this.loadBans();
+            this.loadPlayers();
+            this.modal.open({ title: 'Player banned', message: `${player?.name ?? 'The player'} is banned.`, tone: 'success' });
+          },
+          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not created', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+        })
+    });
+  }
+
+  liftBan(ban: DemoBan): void {
+    if (!this.canManageBans() || ban.status !== 'Active') return;
+    this.modal.open({
+      title: 'Lift ban',
+      message: `Lift the ban on ${ban.playerName}? They will be able to log in again.`,
+      tone: 'warning',
+      confirmLabel: 'Lift ban',
+      onConfirm: () => this.http
+        .post(`${API_URL}/bans/${ban.id}/lift`, {}, { withCredentials: true })
+        .subscribe({
+          next: () => {
+            this.loadBans();
+            this.loadPlayers();
+            this.modal.open({ title: 'Ban lifted', message: `${ban.playerName} can log in again.`, tone: 'success' });
+          },
+          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not lifted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
         })
     });
   }

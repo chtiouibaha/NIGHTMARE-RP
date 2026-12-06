@@ -8,6 +8,8 @@ import { seedPermissions } from "./services/permission-seed.service.js";
 import authRoutes from "./routes/auth.routes.js";
 import playerRoutes from "./routes/player.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
+import banRoutes from "./routes/ban.routes.js";
+import { expireDueBans } from "./services/ban.service.js";
 import whitelistRoutes from "./routes/whitelist.routes.js";
 
 
@@ -29,6 +31,7 @@ app.use("/api/auth", authRoutes);
 
 app.use("/api/players", playerRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/bans", banRoutes);
 
 app.use("/api/whitelist", whitelistRoutes);
 
@@ -54,6 +57,11 @@ const startServer = async (): Promise<void> => {
     await connectDatabase();
     await seedSystemRoles();
     await seedPermissions();
+    // End finished temporary bans now and then every minute.
+    await expireDueBans();
+    setInterval(() => {
+      expireDueBans().catch(error => console.error("Ban expiry failed:", error));
+    }, 60_000);
     app.listen(PORT, () => {
       console.log("----------------------------------");
       console.log(" NIGHTMARE RP BACKEND");
