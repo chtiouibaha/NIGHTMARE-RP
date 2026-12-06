@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 import { User } from "../models/User.js";
 import { WhitelistApplication } from "../models/WhitelistApplication.js";
+import { recordAudit } from "./audit.service.js";
 
 type PersonName = { username: string; displayName: string } | null;
 
@@ -44,7 +45,10 @@ export const reviewApplication = async (
 
   let reviewed = false;
 
-  // Both documents change together, or neither does.
+  // The role at the time of the action, for the journal.
+  const reviewer = await User.findById(reviewerId).select("role").lean();
+
+  // Both documents and the journal entry change together, or nothing does.
   await mongoose.connection.transaction(async session => {
     const application = await WhitelistApplication.findOneAndUpdate(
       { _id: applicationId, status: "pending" },
@@ -65,6 +69,12 @@ export const reviewApplication = async (
       return;
     }
 
+    // Read the player before the change, for the journal's "previous" values.
+    const applicant = await User.findById(application.userId)
+      .select("displayName whitelistStatus")
+      .session(session)
+      .lean();
+
     await User.updateOne(
       { _id: application.userId },
       { $set: { whitelistStatus: decision } },
@@ -72,13 +82,38 @@ export const reviewApplication = async (
     );
 
     // Promote ordinary citizens only; staff keep their role.
+    let promoted = false;
     if (decision === "approved") {
-      await User.updateOne(
+      const promotion = await User.updateOne(
         { _id: application.userId, role: "Citizen" },
         { $set: { role: "Whitelisted Citizen" } },
         { session }
       );
+      promoted = promotion.modifiedCount === 1;
     }
+
+    // Short values only: the answers and the review notes stay in the application.
+    await recordAudit(
+      {
+        actorId: reviewerId,
+        actorRole: reviewer?.role ?? "Unknown",
+        actionType: decision === "approved" ? "application.approved" : "application.rejected",
+        targetType: "Application",
+        targetId: application._id.toString(),
+        description: `${decision === "approved" ? "Approved" : "Rejected"} the whitelist application of ${applicant?.displayName ?? "a deleted account"}`,
+        previousValues: {
+          status: "pending",
+          ...(applicant ? { whitelistStatus: applicant.whitelistStatus } : {}),
+          ...(promoted ? { role: "Citizen" } : {})
+        },
+        newValues: {
+          status: decision,
+          whitelistStatus: decision,
+          ...(promoted ? { role: "Whitelisted Citizen" } : {})
+        }
+      },
+      session
+    );
   });
 
   return reviewed;
