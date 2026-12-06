@@ -1,14 +1,14 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import dotenv from "dotenv";
 import { connectDatabase } from "./config/database.js";
 import { seedSystemRoles } from "./services/role-seed.service.js";
 import { seedPermissions } from "./services/permission-seed.service.js";
 import authRoutes from "./routes/auth.routes.js";
 import playerRoutes from "./routes/player.routes.js";
+import whitelistRoutes from "./routes/whitelist.routes.js";
 
-dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -27,6 +27,8 @@ app.use(express.json());
 app.use("/api/auth", authRoutes);
 
 app.use("/api/players", playerRoutes);
+
+app.use("/api/whitelist", whitelistRoutes);
 
 app.get("/", (_req, res) => {
   res.json({
