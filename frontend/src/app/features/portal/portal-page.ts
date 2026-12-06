@@ -165,6 +165,7 @@ export class PortalPage {
   readonly realPlayers = signal<DemoPlayer[]>([]);
   readonly realBans = signal<DemoBan[]>([]);
   readonly realNews = signal<DemoNewsArticle[]>([]);
+  readonly realAnnouncements = signal<DemoAnnouncement[]>([]);
   readonly publicNews = signal<PublicArticle[]>([]);
   readonly publicArticle = signal<PublicArticle | null>(null);
   readonly newsState = signal<'loading' | 'ready' | 'error'>('loading');
@@ -385,7 +386,7 @@ export class PortalPage {
       businesses: ['Business management', 'Registered businesses', 'Sample businesses and ownership information.'],
       houses: ['House management', 'Property directory', 'Sample property records for administration.'],
       orders: ['Orders & payments', 'Commerce overview', 'Demo orders only. No payment provider is connected.'],
-      announcements: ['News', 'Community communication', 'Create, edit, publish and delete news articles. Homepage notices are still sample data.'],
+      announcements: ['News', 'Community communication', 'Create, edit, publish and delete news articles. Homepage notices are managed below.'],
       audit: ['Audit logs', 'Administrative activity', 'Sample log events for the future audit system.'],
       tickets: ['Support tickets', 'Help desk', 'Local player and staff support conversations.'],
       fivem: ['FiveM server', 'Server management', 'Read-only demo telemetry for the NIGHTMARE RP FiveM server.'],
@@ -450,7 +451,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') this.loadManageNews();});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -727,13 +728,36 @@ export class PortalPage {
   closeAnnouncementEditor(): void { this.selectedAnnouncement.set(null); }
   saveAnnouncement(): void {
     this.announcementForm.markAllAsTouched();
-    if (this.announcementForm.invalid || !this.auth.canManageNews()) return;
+    if (this.announcementForm.invalid || !this.canManageNews()) return;
     const value = this.announcementForm.getRawValue();
-    const announcement = { title: value.title!, message: value.message!, active: !!value.active, startDate: value.startDate ?? '', endDate: value.endDate ?? '', showOnHome: !!value.showOnHome, dismissible: !!value.dismissible };
-    const saved = this.selectedAnnouncement() ? this.store.updateAnnouncement(this.selectedAnnouncement()!.id, announcement) : this.store.createAnnouncement(announcement);
-    if (!saved) return;
-    this.closeAnnouncementEditor();
-    this.modal.open({ title: 'Announcement saved', message: 'The announcement was saved to the local demo store.', tone: 'success' });
+    const body = { title: (value.title ?? '').trim(), message: (value.message ?? '').trim(), active: !!value.active, showOnHome: !!value.showOnHome, dismissible: !!value.dismissible, startDate: value.startDate ?? '', endDate: value.endDate ?? '' };
+    const id = this.selectedAnnouncement()?.id;
+    const request = id && id !== 'new'
+      ? this.http.patch(`${API_URL}/announcements/${id}`, body, { withCredentials: true })
+      : this.http.post(`${API_URL}/announcements`, body, { withCredentials: true });
+    request.subscribe({
+      next: () => {
+        this.closeAnnouncementEditor();
+        this.loadManageAnnouncements();
+        this.modal.open({ title: 'Announcement saved', message: body.active ? 'The announcement is live on the homepage (within its dates).' : 'The announcement was saved but is not active.', tone: 'success' });
+      },
+      error: (error: HttpErrorResponse) => this.modal.open({ title: 'Announcement not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+    });
+  }
+  requestDeleteAnnouncement(announcement: DemoAnnouncement): void {
+    if (!this.canManageNews()) return;
+    this.modal.open({
+      title: 'Delete announcement',
+      message: `Delete “${announcement.title}”? This cannot be undone.`,
+      tone: 'warning',
+      confirmLabel: 'Delete',
+      onConfirm: () => this.http
+        .delete(`${API_URL}/announcements/${announcement.id}`, { withCredentials: true })
+        .subscribe({
+          next: () => { this.loadManageAnnouncements(); this.modal.open({ title: 'Announcement deleted', message: 'The announcement was deleted.', tone: 'success' }); },
+          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Announcement not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+        })
+    });
   }
 
   requestUnbanDecision(request: DemoUnbanRequest, decision: 'Approved' | 'Rejected'): void {
@@ -810,6 +834,15 @@ export class PortalPage {
       next: response => { this.publicArticle.set(response.article); this.newsState.set('ready'); },
       error: () => this.newsState.set('error')
     });
+  }
+
+    private loadManageAnnouncements(): void {
+    this.http
+      .get<{ announcements: DemoAnnouncement[] }>(`${API_URL}/announcements/manage`, { withCredentials: true })
+      .subscribe({
+        next: response => this.realAnnouncements.set(response.announcements),
+        error: () => this.realAnnouncements.set([])
+      });
   }
 
     private loadManageNews(): void {
