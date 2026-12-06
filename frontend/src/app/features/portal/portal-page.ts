@@ -11,6 +11,7 @@ import { DemoFiveMOnlinePlayer, DemoFiveMResource, DemoFiveMService, DemoFiveMSe
 import { AnalyticsRangeKey, DemoAnalyticsService } from '../../core/data/demo-analytics.service';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { SessionService } from '../../core/auth/session.service';
+import { API_URL } from '../../core/config/api';
 
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
@@ -127,6 +128,7 @@ export class PortalPage {
   private readonly modal = inject(DemoModalService);
   private readonly http = inject(HttpClient);
   readonly session = inject(SessionService);
+  readonly discordLoginUrl = `${API_URL}/auth/discord`;
   readonly sendingApplication = signal(false);
 
   readonly page = signal<PageKey>((this.route.snapshot.data['page'] as PageKey) || 'concept');
@@ -716,7 +718,7 @@ export class PortalPage {
 
     private loadApplications(): void {
     this.http
-      .get<{ applications: { id: string; username: string | null; displayName: string | null; characterName: string; age?: number; experience: string; scenario?: string; status: 'pending' | 'approved' | 'rejected'; reviewNotes: string; reviewer: string | null; reviewedAt: string | null; createdAt: string }[] }>('http://localhost:5000/api/whitelist/applications', { withCredentials: true })
+      .get<{ applications: { id: string; username: string | null; displayName: string | null; characterName: string; age?: number; experience: string; scenario?: string; status: 'pending' | 'approved' | 'rejected'; reviewNotes: string; reviewer: string | null; reviewedAt: string | null; createdAt: string }[] }>('${API_URL}/whitelist/applications', { withCredentials: true })
       .subscribe({
         next: response => {
           this.realApplications.set(response.applications.map(item => {
@@ -744,7 +746,7 @@ export class PortalPage {
     const action = decision === 'Approved' ? 'approve' : 'reject';
 
     this.http
-      .post(`http://localhost:5000/api/whitelist/applications/${id}/${action}`, { notes }, { withCredentials: true })
+      .post(`${API_URL}/whitelist/applications/${id}/${action}`, { notes }, { withCredentials: true })
       .subscribe({
         next: () => {
           this.closeApplicationDetails();
@@ -813,7 +815,7 @@ export class PortalPage {
     this.sendingApplication.set(true);
 
     this.http
-      .post('http://localhost:5000/api/whitelist/applications', this.whitelistForm.getRawValue(), { withCredentials: true })
+      .post(`${API_URL}/whitelist/applications`, this.whitelistForm.getRawValue(), { withCredentials: true })
       .subscribe({
         next: () => {
           this.sendingApplication.set(false);

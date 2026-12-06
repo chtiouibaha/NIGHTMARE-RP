@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
+import { API_URL } from '../config/api';
 
 export interface SessionUser {
   id: string;
@@ -10,7 +11,7 @@ export interface SessionUser {
   whitelistStatus: string;
 }
 
-const API_URL = 'http://localhost:5000/api/auth';
+const AUTH_URL = `${API_URL}/auth`;
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
@@ -24,7 +25,7 @@ export class SessionService {
 
   load(): void {
     this.http
-      .get<{ user: SessionUser }>(`${API_URL}/me`, { withCredentials: true })
+      .get<{ user: SessionUser }>(`${AUTH_URL}/me`, { withCredentials: true })
       .subscribe({
         next: response => this.userState.set(response.user),
         error: () => this.userState.set(null)
@@ -33,7 +34,7 @@ export class SessionService {
 
   logout(): void {
     this.http
-      .post(`${API_URL}/logout`, null, { withCredentials: true })
+      .post(`${AUTH_URL}/logout`, null, { withCredentials: true })
       .subscribe({
         next: () => this.userState.set(null),
         error: error => console.error('Logout failed', error)

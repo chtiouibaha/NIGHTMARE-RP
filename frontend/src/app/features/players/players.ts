@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
+import { API_URL } from '../../core/config/api';
 
 interface Player {
   id: string;
@@ -46,7 +47,7 @@ export class Players {
 
   constructor() {
     inject(HttpClient)
-      .get<{ players: Player[] }>('http://localhost:5000/api/players', { withCredentials: true })
+      .get<{ players: Player[] }>(`${API_URL}/players`, { withCredentials: true })
       .subscribe({
         next: response => {
           this.players.set(response.players);
