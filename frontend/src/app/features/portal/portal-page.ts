@@ -488,9 +488,7 @@ export class PortalPage {
     } });
   }
 
-  tr(en: string | number, ar: string | number): string {
-    return String(this.language.currentLanguage() === 'ar' ? ar : en);
-  }
+  tr(en: string | number, ar: string | number): string { return this.language.tr(en, ar); }
 
   setFiveMPlayerSearch(value: string): void { this.fivemPlayerSearch.set(value); this.fivemPlayerPage.set(1); }
   setFiveMPlayerStatus(value: 'all' | DemoFiveMOnlinePlayer['status']): void { this.fivemPlayerStatus.set(value); this.fivemPlayerPage.set(1); }

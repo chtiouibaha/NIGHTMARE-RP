@@ -1,3 +1,5 @@
+@use 'sass:meta';
+
 
 /* =========================================
    NIGHTMARE RP - GLOBAL DESIGN SYSTEM
@@ -243,3 +245,7 @@ p {
     padding-block: var(--space-2xl);
   }
 }
+
+/* 9. Portal pages: shared styles (see styles/_portal-shared.scss) */
+
+@include meta.load-css('styles/portal-shared');

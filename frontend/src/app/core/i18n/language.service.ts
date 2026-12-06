@@ -38,6 +38,11 @@ export class LanguageService {
     this.setLanguage(nextLanguage);
   }
 
+  // Picks the English or the Arabic text for the current language. Numbers become strings.
+  tr(en: string | number, ar: string | number): string {
+    return String(this.currentLanguage() === 'ar' ? ar : en);
+  }
+
   private getSavedLanguage(): AppLanguage {
     try {
       const saved = localStorage.getItem('nr-language');
