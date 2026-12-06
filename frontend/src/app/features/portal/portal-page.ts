@@ -25,6 +25,8 @@ import { WhitelistPage } from './pages/whitelist/whitelist-page';
 import { AdminPage } from './pages/admin/admin-page';
 import { ApplicationsPage } from './pages/applications/applications-page';
 import { ShopAdminPage } from './pages/shop-admin/shop-admin-page';
+import { NewsAdminPage } from './pages/news-admin/news-admin-page';
+import { canManageNews } from '../../core/auth/news-permissions';
 import { RULES } from './content';
 
 type PageKey =
@@ -117,7 +119,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -154,8 +156,6 @@ export class PortalPage {
   readonly playerEditError = signal('');
   readonly realPlayers = signal<DemoPlayer[]>([]);
   readonly realBans = signal<DemoBan[]>([]);
-  readonly realNews = signal<DemoNewsArticle[]>([]);
-  readonly realAnnouncements = signal<DemoAnnouncement[]>([]);
   readonly banPlayerId = signal('');
   readonly banReasonText = signal('');
   readonly banTypeChoice = signal<'temporary' | 'permanent'>('temporary');
@@ -220,16 +220,9 @@ export class PortalPage {
   // How many lines the last successful load removed (deleted or hidden products).
   readonly cartRemovedCount = signal(0);
 
-  readonly canManageNews = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
-  readonly selectedNews = signal<DemoNewsArticle | null>(null);
-  readonly newsEditorMode = signal<'create' | 'edit'>('create');
-  readonly newsPreview = signal(false);
-  readonly selectedAnnouncement = signal<DemoAnnouncement | null>(null);
-  readonly newsForm = this.fb.group({ title: ['', Validators.required], summary: ['', Validators.required], content: ['', Validators.required], category: ['Update', Validators.required], coverImage: [''], author: ['Nightmare Owner', Validators.required], publicationDate: ['2026-12-03', Validators.required], status: ['Draft', Validators.required] });
-  readonly announcementForm = this.fb.group({ title: ['', Validators.required], message: ['', Validators.required], active: [true], startDate: [''], endDate: [''], showOnHome: [true], dismissible: [true] });
   readonly playerForm = this.fb.group({ name: ['', [Validators.required, Validators.minLength(2)]], characterName: [''], accountStatus: ['Active' as PlayerAccountStatus, Validators.required] });
 
   readonly playerRoles = computed(() => [...new Set(this.realPlayers().map(player => player.role))]);
@@ -291,7 +284,7 @@ export class PortalPage {
   confirmClearNotifications(): void { this.modal.open({ title: this.tr('Clear notifications', 'مسح الإشعارات'), message: this.tr('Remove all notifications for this demo account?', 'هل تريد حذف جميع إشعارات هذا الحساب التجريبي؟'), tone: 'warning', confirmLabel: this.tr('Clear all', 'مسح الكل'), onConfirm: () => this.store.clearNotifications() }); }
 
   get isReadOnlyAdmin(): boolean {
-    return this.isAdmin && this.page() === 'announcements' && !this.canManageNews();
+    return this.isAdmin && this.page() === 'announcements' && !canManageNews(this.session.user()?.role);
   }
 
   readonly pageInfo = computed(() => {
@@ -379,7 +372,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -564,92 +557,6 @@ export class PortalPage {
   openUnbanRequest(request: DemoUnbanRequest): void { this.selectedUnbanRequest.set(request); this.banReviewReason.set(request.decisionNotes); }
   closeUnbanRequest(): void { this.selectedUnbanRequest.set(null); this.banReviewReason.set(''); }
   setBanReviewReason(value: string): void { this.banReviewReason.set(value); }
-  openNewsEditor(article?: DemoNewsArticle): void {
-    this.newsEditorMode.set(article ? 'edit' : 'create');
-    this.newsPreview.set(false);
-    this.selectedNews.set(article ?? { id: 'new', slug: '', title: '', summary: '', content: '', category: 'Update', coverImage: '', author: '', publicationDate: '', status: 'Draft', date: '', description: '' });
-    this.newsForm.reset(article ? { title: article.title, summary: article.summary, content: article.content, category: article.category, coverImage: article.coverImage, author: article.author, publicationDate: article.publicationDate, status: article.status } : { title: '', summary: '', content: '', category: 'Update', coverImage: '', author: this.auth.currentAccount()?.name ?? 'Nightmare Owner', publicationDate: '2026-12-03', status: 'Draft' });
-  }
-  closeNewsEditor(): void { this.selectedNews.set(null); this.newsPreview.set(false); }
-  toggleNewsPreview(): void { this.newsPreview.update(value => !value); }
-  saveNews(): void {
-    this.newsForm.markAllAsTouched();
-    if (!this.canManageNews() || !['title', 'summary', 'content', 'category', 'status'].every(key => this.newsForm.get(key)?.valid)) return;
-    const value = this.newsForm.getRawValue();
-    const body = {
-      title: (value.title ?? '').trim(),
-      summary: (value.summary ?? '').trim(),
-      content: (value.content ?? '').trim(),
-      category: String(value.category ?? 'Update').toLowerCase(),
-      coverImage: (value.coverImage ?? '').trim(),
-      status: String(value.status ?? 'Draft').toLowerCase()
-    };
-    const editing = this.newsEditorMode() === 'edit' && this.selectedNews() ? this.selectedNews()!.id : null;
-    const request = editing
-      ? this.http.patch(`${API_URL}/news/${editing}`, body, { withCredentials: true })
-      : this.http.post(`${API_URL}/news`, body, { withCredentials: true });
-    request.subscribe({
-      next: () => {
-        this.closeNewsEditor();
-        this.loadManageNews();
-        this.modal.open({ title: 'News article saved', message: body.status === 'published' ? 'The article is published.' : 'The article was saved as a draft.', tone: 'success' });
-      },
-      error: (error: HttpErrorResponse) => this.modal.open({ title: 'Article not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-    });
-  }
-  requestDeleteNews(article: DemoNewsArticle): void {
-    if (!this.canManageNews()) return;
-    this.modal.open({
-      title: 'Delete news article',
-      message: `Delete “${article.title}”? This cannot be undone.`,
-      tone: 'warning',
-      confirmLabel: 'Delete',
-      onConfirm: () => this.http
-        .delete(`${API_URL}/news/${article.id}`, { withCredentials: true })
-        .subscribe({
-          next: () => { this.loadManageNews(); this.modal.open({ title: 'Article deleted', message: 'The article was deleted.', tone: 'success' }); },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Article not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
-    });
-  }
-  openAnnouncementEditor(announcement?: DemoAnnouncement): void {
-    this.selectedAnnouncement.set(announcement ?? { id: 'new', title: '', message: '', active: true, startDate: '', endDate: '', showOnHome: true, dismissible: true });
-    this.announcementForm.reset(announcement ? { title: announcement.title, message: announcement.message, active: announcement.active, startDate: announcement.startDate, endDate: announcement.endDate, showOnHome: announcement.showOnHome, dismissible: announcement.dismissible } : { title: '', message: '', active: true, startDate: '', endDate: '', showOnHome: true, dismissible: true });
-  }
-  closeAnnouncementEditor(): void { this.selectedAnnouncement.set(null); }
-  saveAnnouncement(): void {
-    this.announcementForm.markAllAsTouched();
-    if (this.announcementForm.invalid || !this.canManageNews()) return;
-    const value = this.announcementForm.getRawValue();
-    const body = { title: (value.title ?? '').trim(), message: (value.message ?? '').trim(), active: !!value.active, showOnHome: !!value.showOnHome, dismissible: !!value.dismissible, startDate: value.startDate ?? '', endDate: value.endDate ?? '' };
-    const id = this.selectedAnnouncement()?.id;
-    const request = id && id !== 'new'
-      ? this.http.patch(`${API_URL}/announcements/${id}`, body, { withCredentials: true })
-      : this.http.post(`${API_URL}/announcements`, body, { withCredentials: true });
-    request.subscribe({
-      next: () => {
-        this.closeAnnouncementEditor();
-        this.loadManageAnnouncements();
-        this.modal.open({ title: 'Announcement saved', message: body.active ? 'The announcement is live on the homepage (within its dates).' : 'The announcement was saved but is not active.', tone: 'success' });
-      },
-      error: (error: HttpErrorResponse) => this.modal.open({ title: 'Announcement not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-    });
-  }
-  requestDeleteAnnouncement(announcement: DemoAnnouncement): void {
-    if (!this.canManageNews()) return;
-    this.modal.open({
-      title: 'Delete announcement',
-      message: `Delete “${announcement.title}”? This cannot be undone.`,
-      tone: 'warning',
-      confirmLabel: 'Delete',
-      onConfirm: () => this.http
-        .delete(`${API_URL}/announcements/${announcement.id}`, { withCredentials: true })
-        .subscribe({
-          next: () => { this.loadManageAnnouncements(); this.modal.open({ title: 'Announcement deleted', message: 'The announcement was deleted.', tone: 'success' }); },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Announcement not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
-    });
-  }
 
   requestUnbanDecision(request: DemoUnbanRequest, decision: 'Approved' | 'Rejected'): void {
     if (!this.auth.canManageBans()) return;
@@ -692,37 +599,6 @@ export class PortalPage {
           error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
         })
     });
-  }
-
-    private loadManageAnnouncements(): void {
-    this.http
-      .get<{ announcements: DemoAnnouncement[] }>(`${API_URL}/announcements/manage`, { withCredentials: true })
-      .subscribe({
-        next: response => this.realAnnouncements.set(response.announcements),
-        error: () => this.realAnnouncements.set([])
-      });
-  }
-
-    private loadManageNews(): void {
-    this.http
-      .get<{ articles: (PublicArticle & { id: string; status: 'draft' | 'published' })[] }>(`${API_URL}/news/manage`, { withCredentials: true })
-      .subscribe({
-        next: response => this.realNews.set(response.articles.map(item => ({
-          id: item.id,
-          slug: item.slug,
-          title: item.title,
-          summary: item.summary,
-          content: item.content ?? '',
-          category: item.category === 'event' ? 'Event' : item.category === 'announcement' ? 'Announcement' : 'Update',
-          coverImage: item.coverImage,
-          author: item.author,
-          publicationDate: item.publishedAt ? item.publishedAt.slice(0, 10) : '—',
-          status: item.status === 'published' ? 'Published' : 'Draft',
-          date: item.publishedAt ? item.publishedAt.slice(0, 10) : '',
-          description: item.summary
-        }))),
-        error: () => this.modal.open({ title: 'Could not load news', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
-      });
   }
 
     private loadBans(): void {
@@ -844,10 +720,6 @@ export class PortalPage {
     const image = event.target as HTMLImageElement;
     image.hidden = true;
     image.parentElement?.classList.add('image-fallback-visible');
-  }
-
-  createNews(): void {
-    this.openNewsEditor();
   }
 
   editNews(id: string): void {
