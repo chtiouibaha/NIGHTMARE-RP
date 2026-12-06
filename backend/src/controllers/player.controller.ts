@@ -1,6 +1,11 @@
 import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
 
-import { listPlayers } from "../services/player.service.js";
+import {
+  ASSIGNABLE_ROLES,
+  changePlayerRole,
+  listPlayers
+} from "../services/player.service.js";
 
 // GET /api/players
 export const getPlayers = async (
@@ -13,6 +18,55 @@ export const getPlayers = async (
 
     res.set("Cache-Control", "no-store");
     res.status(200).json({ success: true, players });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const roleSchema = z.strictObject({
+  role: z.enum(ASSIGNABLE_ROLES)
+});
+
+// PATCH /api/players/:id/role
+export const updatePlayerRole = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const parsed = roleSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Invalid role." });
+      return;
+    }
+
+    const playerId = String(req.params.id);
+
+    if (playerId === req.user?.id) {
+      res.status(403).json({
+        success: false,
+        message: "You cannot change your own role."
+      });
+      return;
+    }
+
+    const result = await changePlayerRole(playerId, parsed.data.role);
+
+    if (result === "not_found") {
+      res.status(404).json({ success: false, message: "Player not found." });
+      return;
+    }
+
+    if (result === "protected") {
+      res.status(403).json({
+        success: false,
+        message: "An Owner's role cannot be changed."
+      });
+      return;
+    }
+
+    res.status(200).json({ success: true, role: parsed.data.role });
   } catch (error) {
     next(error);
   }

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { User } from "../models/User.js";
 
 export const listPlayers = async () => {
@@ -16,4 +17,39 @@ export const listPlayers = async () => {
     whitelistStatus: user.whitelistStatus,
     createdAt: user.createdAt
   }));
+};
+
+
+export const ASSIGNABLE_ROLES = [
+  "Admin",
+  "Supervisor",
+  "Moderator",
+  "Whitelisted Citizen",
+  "Citizen"
+] as const;
+
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+
+export type RoleChangeResult = "changed" | "not_found" | "protected";
+
+export const changePlayerRole = async (
+  playerId: string,
+  role: AssignableRole
+): Promise<RoleChangeResult> => {
+  if (!mongoose.isValidObjectId(playerId)) {
+    return "not_found";
+  }
+
+  // An Owner's role can never be changed here.
+  const updated = await User.findOneAndUpdate(
+    { _id: playerId, role: { $ne: "Owner" } },
+    { $set: { role } },
+    { returnDocument: "after" }
+  );
+
+  if (updated) {
+    return "changed";
+  }
+
+  return (await User.exists({ _id: playerId })) ? "protected" : "not_found";
 };

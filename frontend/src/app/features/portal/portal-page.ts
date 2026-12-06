@@ -151,6 +151,9 @@ export class PortalPage {
   readonly selectedApplication = signal<DemoApplication | null>(null);
   readonly realApplications = signal<DemoApplication[]>([]);
   readonly realPlayers = signal<DemoPlayer[]>([]);
+  readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
+  readonly roleChoice = signal('');
+  readonly isOwner = computed(() => this.session.user()?.role === 'Owner');
   readonly applicationReviewReason = signal('');
   readonly banSearch = signal('');
   readonly banTypeFilter = signal<'all' | DemoBan['type']>('all');
@@ -515,7 +518,7 @@ export class PortalPage {
     this.playerSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' });
   }
   setPlayerPage(page: number): void { this.playerPage.set(Math.min(Math.max(page, 1), this.playerPageCount())); }
-  openPlayerDetails(player: DemoPlayer): void { this.selectedPlayer.set(player); this.playerEditMode.set(false); this.playerEditError.set(''); }
+  openPlayerDetails(player: DemoPlayer): void { this.roleChoice.set(''); this.selectedPlayer.set(player); this.playerEditMode.set(false); this.playerEditError.set(''); }
   closePlayerDetails(): void { this.selectedPlayer.set(null); this.playerEditMode.set(false); this.playerEditError.set(''); }
   openPlayerEdit(player: DemoPlayer): void {
     if (!this.canManagePlayers()) return;
@@ -714,6 +717,33 @@ export class PortalPage {
       tone: decision === 'Approved' ? 'success' : 'warning',
       confirmLabel: decision,
       onConfirm: () => this.commitApplicationDecision(application.id, decision, reason)
+    });
+  }
+
+  canChangeRole(player: DemoPlayer): boolean {
+    return this.isOwner() && player.role !== 'Owner' && player.id !== this.session.user()?.id;
+  }
+
+  changePlayerRole(player: DemoPlayer): void {
+    const role = this.roleChoice();
+    if (!this.canChangeRole(player) || !role || role === player.role) return;
+
+    this.modal.open({
+      title: 'Change role',
+      message: `Change ${player.name}'s role from ${player.role} to ${role}?`,
+      tone: 'warning',
+      confirmLabel: 'Change role',
+      onConfirm: () => this.http
+        .patch(`${API_URL}/players/${player.id}/role`, { role }, { withCredentials: true })
+        .subscribe({
+          next: () => {
+            this.selectedPlayer.set(null);
+            this.roleChoice.set('');
+            this.loadPlayers();
+            this.modal.open({ title: 'Role changed', message: `${player.name} is now ${role}.`, tone: 'success' });
+          },
+          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+        })
     });
   }
 
