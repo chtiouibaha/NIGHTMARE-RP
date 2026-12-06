@@ -29,6 +29,24 @@ describe('PublicShopService', () => {
     expect(service.products().map(item => item.slug)).toEqual(['a']);
   });
 
+  it('calls onLoaded only after a successful list response', () => {
+    const onLoaded = vi.fn();
+
+    service.loadProducts(onLoaded);
+    expect(onLoaded).not.toHaveBeenCalled(); // still loading
+    http.expectOne(`${API_URL}/shop/products`).flush({}, { status: 500, statusText: 'Server Error' });
+    expect(onLoaded).not.toHaveBeenCalled(); // error
+    expect(service.listState()).toBe('error');
+
+    service.loadProducts(onLoaded);
+    const cancelled = http.expectOne(`${API_URL}/shop/products`);
+    service.loadProducts(onLoaded); // replaces the previous request
+    expect(cancelled.cancelled).toBe(true);
+    http.expectOne(`${API_URL}/shop/products`).flush({ products: [product('a')] });
+    expect(onLoaded).toHaveBeenCalledTimes(1);
+    expect(onLoaded).toHaveBeenCalledWith([product('a')]);
+  });
+
   it('cancels the request for an old slug so it can never overwrite the newer product', () => {
     service.loadProduct('old');
     const oldRequest = http.expectOne(`${API_URL}/shop/products/old`);

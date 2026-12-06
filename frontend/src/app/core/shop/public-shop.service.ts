@@ -39,13 +39,19 @@ export class PublicShopService {
   private productRequest?: Subscription;
   private currentSlug = '';
 
-  loadProducts(): void {
+  // onLoaded runs ONLY after a successful answer to the latest request:
+  // never while loading, never on an error, never for a cancelled request.
+  loadProducts(onLoaded?: (products: PublicProduct[]) => void): void {
     this.listRequest?.unsubscribe();
     this.listState.set('loading');
     this.listRequest = this.http
       .get<{ products: PublicProduct[] }>(`${API_URL}/shop/products`)
       .subscribe({
-        next: response => { this.products.set(response.products); this.listState.set('ready'); },
+        next: response => {
+          this.products.set(response.products);
+          this.listState.set('ready');
+          onLoaded?.(response.products);
+        },
         error: () => this.listState.set('error')
       });
   }

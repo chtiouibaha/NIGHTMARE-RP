@@ -6,7 +6,7 @@
       <h1>{{ pageInfo()[0] }}</h1>
       <p>{{ pageInfo()[2] }}</p>
       @if (page() === 'shop') {
-        <a class="btn btn-outline" routerLink="/cart">{{ tr('View cart', 'عرض السلة') }} · {{ store.cartCount() }}</a>
+        <a class="btn btn-outline" routerLink="/cart">{{ tr('View cart', 'عرض السلة') }} · {{ cart.count() }}</a>
       }
       @if (isAdmin && !isRealAdminPage()) {
         <span class="demo-pill">{{ tr('DEMO ADMIN AREA', 'لوحة إدارة تجريبية') }}</span>
@@ -188,14 +188,14 @@
       }
 
       @case ('shop') {
-        <div class="shop-toolbar"><div><span class="eyebrow">{{ tr('SUPPORTER STORE', 'متجر الداعمين') }}</span><p>{{ tr('Prices in USD. Purchases happen on an external store.', 'الأسعار بالدولار. تتم عمليات الشراء على متجر خارجي.') }}</p></div><a routerLink="/cart" class="btn btn-outline">{{ tr('Cart', 'السلة') }} <b>{{ store.cartCount() }}</b></a></div>
+        <div class="shop-toolbar"><div><span class="eyebrow">{{ tr('SUPPORTER STORE', 'متجر الداعمين') }}</span><p>{{ tr('Prices in USD. Purchases happen on an external store.', 'الأسعار بالدولار. تتم عمليات الشراء على متجر خارجي.') }}</p></div><a routerLink="/cart" class="btn btn-outline">{{ tr('Cart', 'السلة') }} <b>{{ cart.count() }}</b></a></div>
         @switch (publicShop.listState()) {
           @case ('loading') { <div class="empty-state panel"><p>{{ tr('Loading products…', 'جارٍ تحميل المنتجات…') }}</p></div> }
           @case ('error') { <div class="empty-state panel"><h2>{{ tr('Could not load the shop', 'تعذر تحميل المتجر') }}</h2><p>{{ tr('Check your connection and try again.', 'تحقق من اتصالك وحاول مرة أخرى.') }}</p><button class="btn btn-primary" type="button" (click)="publicShop.loadProducts()">{{ tr('Retry', 'إعادة المحاولة') }}</button></div> }
           @default {
             <div class="product-grid product-grid--image-aware">
               @for (item of publicShop.products(); track item.slug) {
-                <article class="product-card"><div class="product-art"><span>{{ item.category }}</span>@if (safeHttps(item.image)) {<img [src]="safeHttps(item.image)" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-info"><span class="date-label">{{ item.category }}</span><h3>{{ item.name }}</h3><p>{{ item.description }}</p><div class="product-buy"><strong>{{ formatPrice(item.price, item.currency) }}</strong><div><a [routerLink]="['/shop/product', item.slug]" class="text-link">{{ tr('Details', 'التفاصيل') }}</a><button class="icon-button" type="button" (click)="cartComingSoon()" [attr.aria-label]="tr('Add to cart', 'أضف إلى السلة')">+</button></div></div></div></article>
+                <article class="product-card"><div class="product-art"><span>{{ item.category }}</span>@if (safeHttps(item.image)) {<img [src]="safeHttps(item.image)" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-info"><span class="date-label">{{ item.category }}</span><h3>{{ item.name }}</h3><p>{{ item.description }}</p><div class="product-buy"><strong>{{ formatPrice(item.price, item.currency) }}</strong><div><a [routerLink]="['/shop/product', item.slug]" class="text-link">{{ tr('Details', 'التفاصيل') }}</a><button class="icon-button" type="button" (click)="addToCart(item.slug)" [attr.aria-label]="tr('Add to cart', 'أضف إلى السلة')">+</button></div></div></div></article>
               } @empty {
                 <div class="empty-state panel"><h2>{{ tr('No products yet', 'لا توجد منتجات بعد') }}</h2><p>{{ tr('Come back soon.', 'عد قريبًا.') }}</p></div>
               }
@@ -211,17 +211,26 @@
           @case ('error') { <div class="empty-state panel"><h2>{{ tr('Could not load the product', 'تعذر تحميل المنتج') }}</h2><p>{{ tr('Check your connection and try again.', 'تحقق من اتصالك وحاول مرة أخرى.') }}</p><button class="btn btn-primary" type="button" (click)="publicShop.loadProduct(slug())">{{ tr('Retry', 'إعادة المحاولة') }}</button></div> }
           @default {
             @if (publicShop.product(); as item) {
-              <div class="product-detail panel"><div class="product-detail__art"><span>{{ item.category }}</span>@if (safeHttps(item.image)) {<img [src]="safeHttps(item.image)" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-detail__info"><span class="eyebrow">{{ item.category }}</span><h2>{{ item.name }}</h2><p>{{ item.description }}</p><strong class="detail-price">{{ formatPrice(item.price, item.currency) }}</strong>@if (safeHttps(item.buyUrl)) {<a class="btn btn-primary" [href]="safeHttps(item.buyUrl)" target="_blank" rel="noopener noreferrer">{{ tr('Buy on the external store', 'الشراء من المتجر الخارجي') }}</a>} @else {<p class="fine-print">{{ tr('Not available for purchase yet.', 'غير متاح للشراء بعد.') }}</p>}<button class="btn btn-outline" type="button" (click)="cartComingSoon()">{{ tr('Add to cart', 'أضف إلى السلة') }}</button><a routerLink="/shop" class="text-link">{{ tr('Back to store', 'العودة للمتجر') }}</a></div></div>
+              <div class="product-detail panel"><div class="product-detail__art"><span>{{ item.category }}</span>@if (safeHttps(item.image)) {<img [src]="safeHttps(item.image)" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-detail__info"><span class="eyebrow">{{ item.category }}</span><h2>{{ item.name }}</h2><p>{{ item.description }}</p><strong class="detail-price">{{ formatPrice(item.price, item.currency) }}</strong>@if (safeHttps(item.buyUrl)) {<a class="btn btn-primary" [href]="safeHttps(item.buyUrl)" target="_blank" rel="noopener noreferrer">{{ tr('Buy on the external store', 'الشراء من المتجر الخارجي') }}</a>} @else {<p class="fine-print">{{ tr('Not available for purchase yet.', 'غير متاح للشراء بعد.') }}</p>}<button class="btn btn-outline" type="button" (click)="addToCart(item.slug)">{{ tr('Add to cart', 'أضف إلى السلة') }}</button><a routerLink="/shop" class="text-link">{{ tr('Back to store', 'العودة للمتجر') }}</a></div></div>
             }
           }
         }
       }
 
       @case ('cart') {
-        @if (store.cart().length) {
-          <div class="cart-layout"><div class="panel cart-items">@for (item of store.cart(); track item.product.id) {<div class="cart-row"><div class="cart-symbol">{{ item.product.name.slice(0,1) }}</div><div class="cart-product"><strong>{{ item.product.name }}</strong><span>${{ item.product.price.toFixed(2) }} · {{ item.product.category }}</span></div><div class="quantity"><button type="button" (click)="store.changeQuantity(item.product.id,-1)">−</button><span>{{ item.quantity }}</span><button type="button" (click)="store.changeQuantity(item.product.id,1)">+</button></div><strong>${{ (item.product.price * item.quantity).toFixed(2) }}</strong><button class="remove-button" type="button" (click)="store.removeFromCart(item.product.id)">×</button></div>}</div><aside class="panel summary-card"><h2>{{ tr('Order summary', 'ملخص الطلب') }}</h2><div><span>{{ tr('Subtotal', 'المجموع الفرعي') }}</span><strong>${{ store.cartTotal().toFixed(2) }}</strong></div><div><span>{{ tr('Fees', 'الرسوم') }}</span><strong>$0.00</strong></div><hr><div class="total"><span>{{ tr('Total', 'الإجمالي') }}</span><strong>${{ store.cartTotal().toFixed(2) }}</strong></div><a routerLink="/checkout" class="btn btn-primary full">{{ tr('Continue to checkout', 'متابعة الدفع') }}</a><p class="fine-print">{{ tr('Demo cart. No charge will be made.', 'سلة تجريبية. لن يتم خصم أي مبلغ.') }}</p></aside></div>
-        } @else {
+        @if (cartRemovedCount()) {
+          <p class="fine-print">{{ tr('Some items are no longer available and were removed from your cart.', 'بعض المنتجات لم تعد متاحة وتمت إزالتها من سلتك.') }}</p>
+        }
+        @if (!cart.lines().length) {
           <div class="empty-state panel"><div class="empty-icon">＋</div><h2>{{ tr('Your cart is empty', 'سلتك فارغة') }}</h2><p>{{ tr('Explore the store and add something to your cart.', 'تصفح المتجر وأضف المنتجات إلى سلتك.') }}</p><a routerLink="/shop" class="btn btn-primary">{{ tr('Browse store', 'تصفح المتجر') }}</a></div>
+        } @else {
+          @switch (publicShop.listState()) {
+            @case ('loading') { <div class="empty-state panel"><p>{{ tr('Loading your cart…', 'جارٍ تحميل سلتك…') }}</p></div> }
+            @case ('error') { <div class="empty-state panel"><h2>{{ tr('Could not load prices', 'تعذر تحميل الأسعار') }}</h2><p>{{ tr('Your cart is safe. Check your connection and try again.', 'سلتك محفوظة. تحقق من اتصالك وحاول مرة أخرى.') }}</p><button class="btn btn-primary" type="button" (click)="loadCartProducts()">{{ tr('Retry', 'إعادة المحاولة') }}</button></div> }
+            @default {
+              <div class="cart-layout"><div class="panel cart-items">@for (row of pricedCart().rows; track row.slug) {<div class="cart-row"><div class="cart-symbol">{{ row.name.slice(0,1) }}</div><div class="cart-product"><strong>{{ row.name }}</strong><span>{{ formatPrice(row.price, row.currency) }}</span></div><div class="quantity"><button type="button" (click)="cart.setQuantity(row.slug, row.quantity - 1)" [attr.aria-label]="tr('Decrease quantity', 'تقليل الكمية')">−</button><span>{{ row.quantity }}</span><button type="button" [disabled]="row.quantity >= 10" (click)="cart.setQuantity(row.slug, row.quantity + 1)" [attr.aria-label]="tr('Increase quantity', 'زيادة الكمية')">+</button></div><strong>{{ formatPrice(row.lineTotal, row.currency) }}</strong><button class="remove-button" type="button" (click)="cart.remove(row.slug)" [attr.aria-label]="tr('Remove', 'إزالة')">×</button></div>}</div><aside class="panel summary-card"><h2>{{ tr('Order summary', 'ملخص الطلب') }}</h2><hr><div class="total"><span>{{ tr('Total', 'الإجمالي') }}</span><strong>{{ formatPrice(pricedCart().total, 'USD') }}</strong></div><p class="fine-print">{{ tr('Final price is confirmed on the external store.', 'يتم تأكيد السعر النهائي على المتجر الخارجي.') }}</p><p class="fine-print">{{ tr('Checkout arrives soon.', 'الدفع قريبًا.') }}</p></aside></div>
+            }
+          }
         }
       }
 

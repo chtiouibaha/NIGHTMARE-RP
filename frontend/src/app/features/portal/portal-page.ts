@@ -15,6 +15,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { API_URL } from '../../core/config/api';
 import { centsToDollars, dollarsToCents, formatPrice } from '../../core/shop/money';
 import { PublicShopService, safeHttpsUrl } from '../../core/shop/public-shop.service';
+import { CartService, priceCart } from '../../core/shop/cart.service';
 
 interface PublicArticle {
   slug: string;
@@ -275,6 +276,11 @@ export class PortalPage {
   readonly publicShop = inject(PublicShopService);
   readonly formatPrice = formatPrice;
   readonly safeHttps = safeHttpsUrl;
+  // Real cart: only { slug, quantity } in the browser; prices always come from the API.
+  readonly cart = inject(CartService);
+  readonly pricedCart = computed(() => priceCart(this.cart.lines(), this.publicShop.products()));
+  // How many lines the last successful load removed (deleted or hidden products).
+  readonly cartRemovedCount = signal(0);
 
   readonly canManageNews = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly realProducts = signal<ManagedProduct[]>([]);
@@ -480,7 +486,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -1078,8 +1084,18 @@ export class PortalPage {
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
 
   // The real cart arrives in step 4. Nothing is added anywhere for now.
-  cartComingSoon(): void {
-    this.modal.open({ title: this.tr('Cart coming soon', 'السلة قريبًا'), message: this.tr('The cart is not available yet. Use the purchase link on the product page.', 'السلة غير متاحة بعد. استخدم رابط الشراء في صفحة المنتج.'), tone: 'info' });
+  addToCart(slug: string): void {
+    if (this.cart.add(slug)) {
+      this.modal.open({ title: this.tr('Added to cart', 'تمت الإضافة إلى السلة'), message: this.tr('The item is in your cart.', 'المنتج في سلتك.'), tone: 'success' });
+    } else {
+      this.modal.open({ title: this.tr('Cart is full', 'السلة ممتلئة'), message: this.tr('Your cart can hold up to 50 different products. Remove one to add another.', 'يمكن أن تحتوي سلتك على 50 منتجًا مختلفًا كحد أقصى. احذف منتجًا لإضافة آخر.'), tone: 'warning' });
+    }
+  }
+
+  // The cart is cleaned up ONLY after a successful product list; never while loading or on an error.
+  loadCartProducts(): void {
+    this.cartRemovedCount.set(0);
+    this.publicShop.loadProducts(products => this.cartRemovedCount.set(this.cart.keepOnly(products.map(item => item.slug))));
   }
 
   productImageFailed(event: Event): void {
