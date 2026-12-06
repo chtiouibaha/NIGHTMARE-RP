@@ -147,6 +147,7 @@ export class PortalPage {
   readonly applicationSearch = signal('');
   readonly applicationStatusFilter = signal<'all' | DemoApplication['status']>('all');
   readonly selectedApplication = signal<DemoApplication | null>(null);
+  readonly realApplications = signal<DemoApplication[]>([]);
   readonly applicationReviewReason = signal('');
   readonly banSearch = signal('');
   readonly banTypeFilter = signal<'all' | DemoBan['type']>('all');
@@ -231,7 +232,7 @@ export class PortalPage {
 
   readonly canManageNews = computed(() => this.auth.canManageNews());
   readonly canManageShop = computed(() => this.auth.canManageShop());
-  readonly canManageApplications = computed(() => this.auth.canManageApplications());
+  readonly canManageApplications = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManageBans = computed(() => this.auth.canManageBans());
   readonly canManagePlayers = computed(() => this.auth.canManagePlayers());
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
@@ -266,7 +267,7 @@ export class PortalPage {
   readonly filteredApplications = computed(() => {
     const query = this.applicationSearch().trim().toLowerCase();
     const status = this.applicationStatusFilter();
-    return this.store.applications().filter(application =>
+    return this.realApplications().filter(application =>
       (!query || `${application.applicantName} ${application.discord} ${application.id}`.toLowerCase().includes(query))
       && (status === 'all' || application.status === status)
     );
@@ -421,7 +422,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings(); });
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -698,7 +699,7 @@ export class PortalPage {
   }
 
   requestApplicationDecision(application: DemoApplication, decision: 'Approved' | 'Rejected'): void {
-    if (!this.auth.canManageApplications()) return;
+    if (!this.canManageApplications()) return;
     const reason = this.applicationReviewReason().trim();
     if (decision === 'Rejected' && !reason) {
       this.modal.open({ title: 'Rejection reason required', message: 'Enter a reason in the review notes field before rejecting this application.', tone: 'warning' });
@@ -713,10 +714,46 @@ export class PortalPage {
     });
   }
 
+    private loadApplications(): void {
+    this.http
+      .get<{ applications: { id: string; username: string | null; displayName: string | null; characterName: string; age?: number; experience: string; scenario?: string; status: 'pending' | 'approved' | 'rejected'; reviewNotes: string; reviewer: string | null; reviewedAt: string | null; createdAt: string }[] }>('http://localhost:5000/api/whitelist/applications', { withCredentials: true })
+      .subscribe({
+        next: response => {
+          this.realApplications.set(response.applications.map(item => {
+            const status: DemoApplication['status'] = item.status === 'approved' ? 'Approved' : item.status === 'rejected' ? 'Rejected' : 'Pending';
+            return {
+              id: item.id,
+              playerId: '',
+              applicantName: item.displayName ?? 'Unknown',
+              discord: item.username ?? '',
+              applicationDate: new Date(item.createdAt).toLocaleString(),
+              status,
+              reviewer: item.reviewer ?? '—',
+              reviewDate: item.reviewedAt ? new Date(item.reviewedAt).toLocaleString() : '—',
+              decision: status === 'Pending' ? '—' : status,
+              notes: item.reviewNotes,
+              answers: { characterName: item.characterName, age: String(item.age ?? '—'), experience: item.experience, scenario: item.scenario ?? '—', agreement: 'Accepted' }
+            };
+          }));
+        },
+        error: () => this.modal.open({ title: 'Could not load applications', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+      });
+  }
+
   private commitApplicationDecision(id: string, decision: 'Approved' | 'Rejected', notes: string): void {
-    if (!this.store.reviewApplication(id, decision, notes)) return;
-    this.selectedApplication.set(this.store.applications().find(application => application.id === id) ?? null);
-    this.modal.open({ title: `Application ${decision.toLowerCase()}`, message: `The application decision and player whitelist status were saved locally.`, tone: 'success' });
+    const action = decision === 'Approved' ? 'approve' : 'reject';
+
+    this.http
+      .post(`http://localhost:5000/api/whitelist/applications/${id}/${action}`, { notes }, { withCredentials: true })
+      .subscribe({
+        next: () => {
+          this.closeApplicationDetails();
+          this.loadApplications();
+          this.session.load();
+          this.modal.open({ title: `Application ${decision.toLowerCase()}`, message: 'The decision was saved.', tone: 'success' });
+        },
+        error: () => this.modal.open({ title: 'Decision not saved', message: 'Log in again, refresh the page and retry.', tone: 'warning' })
+      });
   }
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
 
