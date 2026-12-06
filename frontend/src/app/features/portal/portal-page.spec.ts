@@ -1,48 +1,6 @@
-import { DemoApplication, DemoAuditEvent, DemoBan, DemoPlayer, DemoTicket, DemoUnbanRequest } from '../../core/data/demo-store';
-import { aggregatePlayerHistory, filterDemoFiveMPlayers, filterDemoFiveMResources, filterDemoPlayers, filterDemoTickets } from './portal-page';
+import { DemoTicket } from '../../core/data/demo-store';
+import { filterDemoFiveMPlayers, filterDemoFiveMResources, filterDemoTickets } from './portal-page';
 import { DemoFiveMOnlinePlayer, DemoFiveMResource } from '../../core/data/demo-fivem.service';
-
-const players: DemoPlayer[] = [
-  { id: '1', name: 'Alex Morgan', discord: 'alexm#2041', citizenId: 'NR-1001', registeredAt: '12 Oct 2026', whitelistStatus: 'Whitelisted', accountStatus: 'Active', role: 'Admin', lastActivity: '24 Nov 2026', whitelistHistory: [], moderationHistory: [] },
-  { id: '2', name: 'Taylor Reed', discord: 'treed#5301', citizenId: 'NR-1003', registeredAt: '10 Oct 2026', whitelistStatus: 'Whitelisted', accountStatus: 'Active', role: 'Moderator', lastActivity: '22 Nov 2026', whitelistHistory: [], moderationHistory: [] },
-  { id: '3', name: 'Morgan Hayes', discord: 'mhayes#1204', citizenId: 'NR-2001', registeredAt: '08 Oct 2026', whitelistStatus: 'Not whitelisted', accountStatus: 'Pending', role: 'Citizen', lastActivity: 'No recent activity', whitelistHistory: [], moderationHistory: [] }
-];
-
-describe('player management filtering', () => {
-  const sort = { key: 'name' as const, direction: 'asc' as const };
-
-  it('searches by player name or Discord ID', () => {
-    expect(filterDemoPlayers(players, 'treed#5301', 'all', 'all', 'all', sort).map(player => player.id)).toEqual(['2']);
-    expect(filterDemoPlayers(players, 'morgan', 'all', 'all', 'all', sort).map(player => player.id)).toEqual(['1', '3']);
-  });
-
-  it('combines whitelist, account status, and role filters', () => {
-    expect(filterDemoPlayers(players, '', 'Whitelisted', 'Active', 'Moderator', sort).map(player => player.id)).toEqual(['2']);
-    expect(filterDemoPlayers(players, '', 'Not whitelisted', 'Pending', 'all', sort).map(player => player.id)).toEqual(['3']);
-  });
-
-  it('sorts in both directions', () => {
-    expect(filterDemoPlayers(players, '', 'all', 'all', 'all', sort).map(player => player.name)).toEqual(['Alex Morgan', 'Morgan Hayes', 'Taylor Reed']);
-    expect(filterDemoPlayers(players, '', 'all', 'all', 'all', { ...sort, direction: 'desc' }).map(player => player.name)).toEqual(['Taylor Reed', 'Morgan Hayes', 'Alex Morgan']);
-  });
-});
-
-describe('player profile history aggregation', () => {
-  const player: DemoPlayer = { id: 'player-1', name: 'Morgan Hayes', discord: 'mhayes#1204', discordId: 'discord-1', citizenId: 'NR-2001', registeredAt: '08 Oct 2026', whitelistStatus: 'Whitelisted', accountStatus: 'Active', role: 'Citizen', lastActivity: '03 Dec 2026', whitelistHistory: [], moderationHistory: [] };
-  const application: DemoApplication = { id: 'APP-1', playerId: 'player-1', applicantName: 'Morgan Hayes', discord: 'mhayes#1204', applicationDate: '01 Dec 2026', status: 'Approved', reviewer: 'Jordan Blake', reviewDate: '02 Dec 2026', decision: 'Approved', notes: 'Good answers', answers: { characterName: 'Morgan', age: '24', experience: 'Experience', scenario: 'Scenario', agreement: 'Agreed' } };
-  const ban: DemoBan = { id: 'BAN-1', playerId: 'player-1', playerName: 'Morgan Hayes', discord: 'mhayes#1204', reason: 'Fail RP', type: 'Temporary', startDate: '03 Dec 2026', expiryDate: '10 Dec 2026', staffMember: 'Taylor Reed', status: 'Active' };
-  const unban: DemoUnbanRequest = { id: 'UNBAN-1', banId: 'BAN-1', playerId: 'player-1', applicant: 'Morgan Hayes', reason: 'Request review', submissionDate: '04 Dec 2026', status: 'Pending', reviewer: '—', reviewDate: '—', decisionNotes: '' };
-
-  it('combines application, ban, unban, and related audit data without duplicating audited reviews', () => {
-    const audit: DemoAuditEvent[] = [
-      { id: 'AUD-1', actorName: 'Jordan Blake', actorRole: 'Supervisor', actionType: 'Whitelist approved', targetType: 'Application', targetId: 'APP-1', description: 'Approved whitelist', timestamp: '2026-12-02T10:00:00Z', status: 'Success' },
-      { id: 'AUD-2', actorName: 'Supervisor', actorRole: 'Supervisor', actionType: 'Player information updated', targetType: 'Player', targetId: 'player-1', description: 'Updated player information', timestamp: '2026-12-03T10:00:00Z', status: 'Success' }
-    ];
-    const history = aggregatePlayerHistory(player, [application], [ban], [unban], audit);
-    expect(history.map(entry => entry.id)).toEqual(expect.arrayContaining(['APP-1-submitted', 'APP-1-reviewed', 'BAN-1', 'UNBAN-1-submitted', 'AUD-2']));
-    expect(history.filter(entry => entry.id === 'AUD-1')).toHaveLength(0);
-  });
-});
 
 describe('ticket filtering', () => {
   const tickets: DemoTicket[] = [

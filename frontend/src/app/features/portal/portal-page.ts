@@ -26,6 +26,7 @@ import { AdminPage } from './pages/admin/admin-page';
 import { ApplicationsPage } from './pages/applications/applications-page';
 import { ShopAdminPage } from './pages/shop-admin/shop-admin-page';
 import { NewsAdminPage } from './pages/news-admin/news-admin-page';
+import { PlayersPage } from './pages/players/players-page';
 import { canManageNews } from '../../core/auth/news-permissions';
 import { StaffPlayersService } from '../../core/admin/staff-players.service';
 import { RULES } from './content';
@@ -38,7 +39,6 @@ type PageKey =
   | 'audit' | 'tickets' | 'integrations' | 'fivem' | 'analytics';
 
 interface DemoRow { id: string; cells: string[]; status: string; }
-type PlayerSortKey = 'name' | 'registeredAt' | 'lastActivity';
 
 type TicketSortKey = 'createdAt' | 'updatedAt';
 
@@ -60,67 +60,10 @@ export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 
   });
 }
 
-export interface PlayerHistoryEntry {
-  id: string;
-  eventType: string;
-  description: string;
-  timestamp: string;
-  staffMember?: string;
-  outcome?: string;
-}
-
-export function aggregatePlayerHistory(player: DemoPlayer, applications: DemoApplication[], bans: DemoBan[], unbanRequests: DemoUnbanRequest[], auditEvents: DemoAuditEvent[]): PlayerHistoryEntry[] {
-  const entries: PlayerHistoryEntry[] = [];
-  const playerApplications = applications.filter(application => application.playerId === player.id);
-  const playerBans = bans.filter(ban => ban.playerId === player.id);
-  const playerUnbanRequests = unbanRequests.filter(request => request.playerId === player.id);
-  const relatedAuditEvents = auditEvents.filter(event => event.targetType === 'Player' && event.targetId === player.id
-    || event.targetType === 'Application' && playerApplications.some(application => application.id === event.targetId)
-    || event.targetType === 'Ban' && playerBans.some(ban => ban.id === event.targetId)
-    || event.targetType === 'UnbanRequest' && playerUnbanRequests.some(request => request.id === event.targetId));
-
-  for (const application of playerApplications) {
-    entries.push({ id: `${application.id}-submitted`, eventType: 'Whitelist application', description: `Application submitted by ${application.applicantName}`, timestamp: application.applicationDate, outcome: application.status });
-    if (application.status !== 'Pending') entries.push({ id: `${application.id}-reviewed`, eventType: 'Whitelist review', description: `${application.decision || application.status} whitelist application`, timestamp: application.reviewDate, staffMember: application.reviewer, outcome: application.status });
-  }
-  for (const ban of playerBans) entries.push({ id: ban.id, eventType: 'Ban', description: ban.reason, timestamp: ban.startDate, staffMember: ban.staffMember, outcome: `${ban.type} · ${ban.status}` });
-  for (const request of playerUnbanRequests) {
-    entries.push({ id: `${request.id}-submitted`, eventType: 'Unban request', description: request.reason, timestamp: request.submissionDate, outcome: request.status });
-    if (request.status !== 'Pending') entries.push({ id: `${request.id}-reviewed`, eventType: 'Unban decision', description: request.decisionNotes || `${request.status} unban request`, timestamp: request.reviewDate, staffMember: request.reviewer, outcome: request.status });
-  }
-  for (const event of relatedAuditEvents) {
-    const duplicateReview = (event.targetType === 'Application' && event.actionType.startsWith('Whitelist ')) || (event.targetType === 'UnbanRequest' && event.actionType.startsWith('Unban '));
-    if (!duplicateReview) entries.push({ id: event.id, eventType: event.actionType, description: event.description, timestamp: event.timestamp, staffMember: `${event.actorName} · ${event.actorRole}`, outcome: event.status });
-  }
-  if (!playerApplications.length) player.whitelistHistory.forEach((entry, index) => entries.push({ id: `${player.id}-whitelist-${index}`, eventType: 'Whitelist history', description: entry, timestamp: 'Unavailable' }));
-  if (!playerBans.length && !playerUnbanRequests.length) player.moderationHistory.filter(entry => entry !== 'No moderation records').forEach((entry, index) => entries.push({ id: `${player.id}-moderation-${index}`, eventType: 'Moderation history', description: entry, timestamp: 'Unavailable' }));
-  return entries.sort((left, right) => (Date.parse(right.timestamp) || 0) - (Date.parse(left.timestamp) || 0));
-}
-
-export function filterDemoPlayers(
-  players: DemoPlayer[],
-  query: string,
-  whitelist: 'all' | PlayerWhitelistStatus,
-  status: 'all' | PlayerAccountStatus,
-  role: string,
-  sort: { key: PlayerSortKey; direction: 'asc' | 'desc' }
-): DemoPlayer[] {
-  const normalizedQuery = query.trim().toLowerCase();
-  return players
-    .filter(player => (!normalizedQuery || `${player.name} ${player.discord}`.toLowerCase().includes(normalizedQuery))
-      && (whitelist === 'all' || player.whitelistStatus === whitelist)
-      && (status === 'all' || player.accountStatus === status)
-      && (role === 'all' || player.role === role))
-    .sort((left, right) => {
-      const comparison = left[sort.key].localeCompare(right[sort.key]);
-      return sort.direction === 'asc' ? comparison : -comparison;
-    });
-}
-
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage],
   // One StaffPlayersService per page, so each visit starts with an empty list (as before).
   providers: [StaffPlayersService],
   templateUrl: './portal-page.html',
@@ -146,17 +89,6 @@ export class PortalPage {
   readonly slug = signal(this.route.snapshot.paramMap.get('slug') || '');
   readonly activeRule = signal(0);
   readonly searchTerm = signal('');
-  readonly playerSearch = signal('');
-  readonly playerWhitelistFilter = signal<'all' | PlayerWhitelistStatus>('all');
-  readonly playerStatusFilter = signal<'all' | PlayerAccountStatus>('all');
-  readonly playerRoleFilter = signal('all');
-  readonly playerSort = signal<{ key: PlayerSortKey; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' });
-  readonly playerPage = signal(1);
-  readonly playerPageSize = 5;
-  readonly playerLoading = signal(false);
-  readonly selectedPlayer = signal<DemoPlayer | null>(null);
-  readonly playerEditMode = signal(false);
-  readonly playerEditError = signal('');
   private readonly staffPlayers = inject(StaffPlayersService);
   readonly realPlayers = this.staffPlayers.players;
   readonly realBans = signal<DemoBan[]>([]);
@@ -164,9 +96,6 @@ export class PortalPage {
   readonly banReasonText = signal('');
   readonly banTypeChoice = signal<'temporary' | 'permanent'>('temporary');
   readonly banDays = signal(7);
-  readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
-  readonly roleChoice = signal('');
-  readonly isOwner = computed(() => this.session.user()?.role === 'Owner');
   readonly banSearch = signal('');
   readonly banTypeFilter = signal<'all' | DemoBan['type']>('all');
   readonly banStatusFilter = signal<'all' | DemoBan['status']>('all');
@@ -225,19 +154,8 @@ export class PortalPage {
   readonly cartRemovedCount = signal(0);
 
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
-  readonly canManagePlayers = computed(() => false);
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
-  readonly playerForm = this.fb.group({ name: ['', [Validators.required, Validators.minLength(2)]], characterName: [''], accountStatus: ['Active' as PlayerAccountStatus, Validators.required] });
 
-  readonly playerRoles = computed(() => [...new Set(this.realPlayers().map(player => player.role))]);
-  readonly filteredPlayers = computed(() => {
-    return filterDemoPlayers(this.realPlayers(), this.playerSearch(), this.playerWhitelistFilter(), this.playerStatusFilter(), this.playerRoleFilter(), this.playerSort());
-  });
-  readonly pagedPlayers = computed(() => {
-    const start = (this.playerPage() - 1) * this.playerPageSize;
-    return this.filteredPlayers().slice(start, start + this.playerPageSize);
-  });
-  readonly playerPageCount = computed(() => Math.max(1, Math.ceil(this.filteredPlayers().length / this.playerPageSize)));
   readonly filteredBans = computed(() => {
     const query = this.banSearch().trim().toLowerCase();
     const type = this.banTypeFilter();
@@ -376,7 +294,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'players') this.staffPlayers.load(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.staffPlayers.load(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.staffPlayers.load(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -433,52 +351,6 @@ export class PortalPage {
   }
 
   setSearch(value: string): void { this.searchTerm.set(value); }
-  setPlayerSearch(value: string): void { this.playerSearch.set(value); this.playerPage.set(1); }
-  setPlayerWhitelistFilter(value: string): void { this.playerWhitelistFilter.set(value as 'all' | PlayerWhitelistStatus); this.playerPage.set(1); }
-  setPlayerStatusFilter(value: string): void { this.playerStatusFilter.set(value as 'all' | PlayerAccountStatus); this.playerPage.set(1); }
-  setPlayerRoleFilter(value: string): void { this.playerRoleFilter.set(value); this.playerPage.set(1); }
-  setPlayerSort(key: PlayerSortKey): void {
-    const current = this.playerSort();
-    this.playerSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' });
-  }
-  setPlayerPage(page: number): void { this.playerPage.set(Math.min(Math.max(page, 1), this.playerPageCount())); }
-  openPlayerDetails(player: DemoPlayer): void { this.roleChoice.set(''); this.selectedPlayer.set(player); this.playerEditMode.set(false); this.playerEditError.set(''); }
-  closePlayerDetails(): void { this.selectedPlayer.set(null); this.playerEditMode.set(false); this.playerEditError.set(''); }
-  openPlayerEdit(player: DemoPlayer): void {
-    if (!this.canManagePlayers()) return;
-    this.selectedPlayer.set(player);
-    this.playerEditError.set('');
-    this.playerForm.reset({ name: player.name, characterName: player.characterName ?? '', accountStatus: player.accountStatus });
-    this.playerEditMode.set(true);
-  }
-  closePlayerEdit(): void { this.playerEditMode.set(false); this.playerEditError.set(''); }
-  savePlayer(): void {
-    const player = this.selectedPlayer();
-    this.playerForm.markAllAsTouched();
-    if (!player || !this.canManagePlayers() || this.playerForm.invalid) return;
-    const changes = this.playerForm.getRawValue();
-    this.modal.open({ title: 'Save player changes', message: `Apply the changes to ${player.name}?`, tone: 'warning', confirmLabel: 'Save changes', onConfirm: () => {
-      if (!this.store.updatePlayer(player.id, { name: changes.name ?? '', characterName: changes.characterName ?? '', accountStatus: changes.accountStatus as PlayerAccountStatus })) {
-        this.playerEditError.set('The player changes could not be saved.');
-        return;
-      }
-      const updated = this.store.players().find(item => item.id === player.id) ?? null;
-      this.selectedPlayer.set(updated);
-      this.playerEditMode.set(false);
-      this.modal.open({ title: 'Player updated', message: 'The player information and audit event were saved locally.', tone: 'success' });
-    } });
-  }
-  playerHistory(player: DemoPlayer): PlayerHistoryEntry[] { return aggregatePlayerHistory(player, this.store.applications(), this.store.bans(), this.store.unbanRequests(), this.store.getVisibleAuditEvents()); }
-  playerApplications(player: DemoPlayer): number { return this.store.applications().filter(application => application.playerId === player.id).length; }
-  playerBans(player: DemoPlayer): DemoBan[] { return this.store.bans().filter(ban => ban.playerId === player.id); }
-  playerAuditCount(player: DemoPlayer): number { return this.store.getVisibleAuditEvents().filter(event => this.playerRelatedAuditEvent(event, player)).length; }
-  playerBanStatus(player: DemoPlayer): string { const bans = this.playerBans(player); return bans.find(ban => ban.status === 'Active')?.status ?? bans[0]?.status ?? 'Unavailable'; }
-  private playerRelatedAuditEvent(event: DemoAuditEvent, player: DemoPlayer): boolean {
-    return event.targetType === 'Player' && event.targetId === player.id
-      || event.targetType === 'Application' && this.store.applications().some(application => application.id === event.targetId && application.playerId === player.id)
-      || event.targetType === 'Ban' && this.store.bans().some(ban => ban.id === event.targetId && ban.playerId === player.id)
-      || event.targetType === 'UnbanRequest' && this.store.unbanRequests().some(request => request.id === event.targetId && request.playerId === player.id);
-  }
   setBanSearch(value: string): void { this.banSearch.set(value); }
   setBanTypeFilter(value: string): void { this.banTypeFilter.set(value as 'all' | DemoBan['type']); }
   setBanStatusFilter(value: string): void { this.banStatusFilter.set(value as 'all' | DemoBan['status']); }
@@ -576,33 +448,6 @@ export class PortalPage {
     if (!this.store.reviewUnbanRequest(id, decision, notes)) return;
     this.selectedUnbanRequest.set(this.store.unbanRequests().find(request => request.id === id) ?? null);
     this.modal.open({ title: `Unban request ${decision.toLowerCase()}`, message: 'The unban decision and ban history were saved locally.', tone: 'success' });
-  }
-
-  canChangeRole(player: DemoPlayer): boolean {
-    return this.isOwner() && player.role !== 'Owner' && player.id !== this.session.user()?.id;
-  }
-
-  changePlayerRole(player: DemoPlayer): void {
-    const role = this.roleChoice();
-    if (!this.canChangeRole(player) || !role || role === player.role) return;
-
-    this.modal.open({
-      title: 'Change role',
-      message: `Change ${player.name}'s role from ${player.role} to ${role}?`,
-      tone: 'warning',
-      confirmLabel: 'Change role',
-      onConfirm: () => this.http
-        .patch(`${API_URL}/players/${player.id}/role`, { role }, { withCredentials: true })
-        .subscribe({
-          next: () => {
-            this.selectedPlayer.set(null);
-            this.roleChoice.set('');
-            this.staffPlayers.load();
-            this.modal.open({ title: 'Role changed', message: `${player.name} is now ${role}.`, tone: 'success' });
-          },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
-    });
   }
 
     private loadBans(): void {
