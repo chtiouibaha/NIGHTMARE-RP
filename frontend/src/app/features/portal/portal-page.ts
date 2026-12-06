@@ -22,6 +22,7 @@ import { NewsDetailPage } from './pages/news/news-detail-page';
 import { AuditPage } from './pages/audit/audit-page';
 import { LoginPage } from './pages/login/login-page';
 import { WhitelistPage } from './pages/whitelist/whitelist-page';
+import { AdminPage } from './pages/admin/admin-page';
 import { RULES } from './content';
 
 type PageKey =
@@ -121,7 +122,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -168,7 +169,6 @@ export class PortalPage {
   readonly banReasonText = signal('');
   readonly banTypeChoice = signal<'temporary' | 'permanent'>('temporary');
   readonly banDays = signal(7);
-  readonly dashboardStats = signal({ players: 0, whitelisted: 0, pendingApplications: 0, suspendedAccounts: 0 });
   readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
   readonly roleChoice = signal('');
   readonly isOwner = computed(() => this.session.user()?.role === 'Owner');
@@ -412,7 +412,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -854,15 +854,6 @@ export class PortalPage {
     });
   }
 
-    private loadDashboard(): void {
-    this.http
-      .get<{ stats: { players: number; whitelisted: number; pendingApplications: number; suspendedAccounts: number } }>(`${API_URL}/dashboard/stats`, { withCredentials: true })
-      .subscribe({
-        next: response => this.dashboardStats.set(response.stats),
-        error: () => this.modal.open({ title: 'Could not load the dashboard', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
-      });
-  }
-
     private loadPlayers(): void {
     this.http
       .get<{ players: { id: string; username: string; displayName: string; role: string; accountStatus: string; whitelistStatus: string; createdAt?: string }[] }>(`${API_URL}/players`, { withCredentials: true })
@@ -1077,28 +1068,5 @@ export class PortalPage {
 
   get newsItems(): string[][] {
     return this.publishedNews().map(article => [article.title, article.date, article.summary]);
-  }
-
-  private readonly allAdminLinks = [
-    ['/admin/players', 'Players', 'Manage citizen accounts', 'users', 'players'],
-    ['/admin/applications', 'Whitelist', 'Review applications', 'clipboard-check', 'applications'],
-    ['/admin/bans', 'Bans', 'Moderation records', 'shield', 'bans'],
-    ['/admin/roles', 'Discord roles', 'Role mappings', 'users-round', 'roles'],
-    ['/admin/shop', 'Shop', 'Products and catalogue', 'shopping-bag', 'shop-admin'],
-    ['/admin/vehicles', 'Vehicles', 'Vehicle catalogue', 'car-front', 'vehicles'],
-    ['/admin/businesses', 'Businesses', 'Business directory', 'store', 'businesses'],
-    ['/admin/houses', 'Houses', 'Property records', 'house', 'houses'],
-    ['/admin/announcements', 'Announcements', 'Community updates', 'megaphone', 'announcements'],
-    ['/admin/audit', 'Audit logs', 'Administrative activity', 'history', 'audit'],
-    ['/admin/tickets', 'Support tickets', 'Player support conversations', 'ticket', 'tickets'],
-    ['/admin/fivem', 'FiveM server', 'Demo server management', 'server', 'fivem'],
-    ['/admin/analytics', 'Analytics', 'Reports and insights', 'chart', 'analytics'],
-    ['/admin/integrations', 'Integrations', 'Service connection status', 'plug', 'integrations']
-  ];
-
-  get adminLinks() {
-    const realStaff = ['Owner', 'Admin', 'Supervisor', 'Moderator'].includes(this.session.user()?.role ?? '');
-    if (!DEMO_MODE) return realStaff ? this.allAdminLinks.filter(link => REAL_ADMIN_PATHS.includes(link[0])) : [];
-    return this.allAdminLinks.filter(link => realStaff || this.auth.canAccessAdminPage(link[4] as AdminPageKey));
   }
 }

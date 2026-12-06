@@ -75,18 +75,6 @@
 .profile-meta {display:flex;justify-content:space-between;gap:10px;padding-top:14px;margin-top:14px;border-top:1px solid var(--color-border);font-size:11px;text-align:left}
 .profile-meta span {color:var(--color-text-muted)}
 .hub-main {display:grid;gap:20px}
-.integration-row {display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--color-border);font-size:12px}
-.integration-row span {color:var(--color-text-muted)}
-.admin-layout {display:grid;grid-template-columns:1.5fr 0.8fr;gap:20px;margin-top:20px}
-.admin-module {display:flex;align-items:center;gap:12px;min-width:0;padding:13px;border:1px solid transparent;border-radius:10px;transition:background 0.2s, border-color 0.2s}
-.admin-module:hover {background:#0b0b0b;border-color:var(--color-border)}
-.admin-module .module-icon {width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;background:var(--color-accent-soft);color:var(--color-accent);border-radius:9px;font-weight:900}
-.admin-module .admin-module span:nth-child(2) {display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
-.admin-module strong {font-size:12px;overflow-wrap:anywhere;line-height:1.35}
-.admin-module small {font-size:10px;color:var(--color-text-muted);line-height:1.4;overflow-wrap:anywhere}
-.admin-module b {flex:0 0 auto;color:var(--color-text-muted)}
-.online {color:#4ade80;font-size:10px}
-.offline {color:#fbbf24;font-size:10px}
 .players-management {display:grid;gap:18px}
 .players-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .players-toolbar p {margin:6px 0 0;font-size:12px}
@@ -148,7 +136,7 @@
 .muted {color:var(--color-text-muted);font-size:13px}
 :host-context([dir=rtl]) .page-hero h1 {letter-spacing:0}
 :host-context([dir=rtl]) .breadcrumbs {flex-direction:row-reverse}
-@media (max-width: 1000px) {.product-grid {grid-template-columns:repeat(2, 1fr)} .admin-layout {grid-template-columns:1fr} .integration-grid {grid-template-columns:repeat(2, 1fr)}}
+@media (max-width: 1000px) {.product-grid {grid-template-columns:repeat(2, 1fr)} .integration-grid {grid-template-columns:repeat(2, 1fr)}}
 @media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .hub-grid, .product-detail {grid-template-columns:1fr} .tile-grid.three {grid-template-columns:1fr} .product-grid {grid-template-columns:1fr 1fr} .product-detail {padding:20px} .product-detail__art {min-height:240px} .accordion-item p {padding-left:20px} .player-detail__grid {grid-template-columns:repeat(2, 1fr)} .unban-meta {grid-template-columns:repeat(2, 1fr)} .application-answers dl {grid-template-columns:1fr;gap:5px} .application-answers dd {margin-bottom:10px}}
 @media (max-width: 520px) {.product-grid, .integration-grid {grid-template-columns:1fr} .page-hero h1 {letter-spacing:-1px}}
 // Also in _portal-shared.scss. Kept here too so it still overrides the page rules above at this width (same order as before).
