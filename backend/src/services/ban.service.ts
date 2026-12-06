@@ -2,10 +2,24 @@ import mongoose from "mongoose";
 
 import { Ban, type BanType } from "../models/Ban.js";
 import { User } from "../models/User.js";
+import { recordAudit } from "./audit.service.js";
 
 type PersonName = { username: string; displayName: string } | null;
 
 const STAFF_ROLES = ["Admin", "Supervisor", "Moderator"];
+
+// Short duration text for the journal, for example "7 days" or "permanent".
+const durationText = (type: BanType, days?: number): string =>
+  type === "permanent" ? "permanent" : `${days ?? 0} day${days === 1 ? "" : "s"}`;
+
+// Name of the banned player for the journal description.
+const playerName = async (
+  userId: mongoose.Types.ObjectId,
+  session: mongoose.ClientSession
+): Promise<string> => {
+  const user = await User.findById(userId).select("displayName").session(session).lean();
+  return user?.displayName ?? "a deleted account";
+};
 
 // Ends temporary bans whose time is up and re-activates those accounts.
 export const expireDueBans = async (): Promise<void> => {
@@ -28,6 +42,20 @@ export const expireDueBans = async (): Promise<void> => {
           { _id: ban.userId, accountStatus: "banned" },
           { $set: { accountStatus: "active" } },
           { session }
+        );
+
+        // No actorId: the system ended this ban (shown as "System").
+        await recordAudit(
+          {
+            actorRole: "System",
+            actionType: "ban.expired",
+            targetType: "Ban",
+            targetId: ban._id.toString(),
+            description: `Temporary ban expired for ${await playerName(ban.userId, session)}`,
+            previousValues: { status: "active" },
+            newValues: { status: "expired" }
+          },
+          session
         );
       }
     });
@@ -78,7 +106,7 @@ export const createBan = async (
   }
 
   const [target, moderator] = await Promise.all([
-    User.findById(targetId).select("role accountStatus"),
+    User.findById(targetId).select("role accountStatus displayName"),
     User.findById(moderatorId).select("role")
   ]);
 
@@ -104,7 +132,7 @@ export const createBan = async (
 
   try {
     await mongoose.connection.transaction(async session => {
-      await Ban.create(
+      const [ban] = await Ban.create(
         [
           {
             userId: target._id,
@@ -122,6 +150,28 @@ export const createBan = async (
         { _id: target._id },
         { $set: { accountStatus: "banned" } },
         { session }
+      );
+
+      // Short values only: the full reason stays in the ban record.
+      const duration = durationText(input.type, input.days);
+      await recordAudit(
+        {
+          actorId: moderatorId,
+          actorRole: moderator.role,
+          actionType: "ban.created",
+          targetType: "Ban",
+          targetId: ban._id.toString(),
+          description: `Banned ${target.displayName} (${duration})`,
+          previousValues: { accountStatus: target.accountStatus },
+          newValues: {
+            status: "active",
+            type: input.type,
+            duration,
+            accountStatus: "banned",
+            ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {})
+          }
+        },
+        session
       );
     });
   } catch (error) {
@@ -145,6 +195,9 @@ export const liftBan = async (
   }
 
   let lifted = false;
+
+  // The role at the time of the action, for the journal.
+  const moderator = await User.findById(moderatorId).select("role").lean();
 
   await mongoose.connection.transaction(async session => {
     const ban = await Ban.findOneAndUpdate(
@@ -170,6 +223,21 @@ export const liftBan = async (
       { _id: ban.userId, accountStatus: "banned" },
       { $set: { accountStatus: "active" } },
       { session }
+    );
+
+    // The lift notes are not copied here: they can be long free text.
+    await recordAudit(
+      {
+        actorId: moderatorId,
+        actorRole: moderator?.role ?? "Unknown",
+        actionType: "ban.lifted",
+        targetType: "Ban",
+        targetId: ban._id.toString(),
+        description: `Lifted the ${ban.type} ban of ${await playerName(ban.userId, session)}`,
+        previousValues: { status: "active" },
+        newValues: { status: "lifted", type: ban.type }
+      },
+      session
     );
   });
 
