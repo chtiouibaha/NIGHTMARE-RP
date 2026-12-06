@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoOrder, DemoOrderStatus, DemoPayment, DemoPaymentMethod, DemoPaymentOutcome, DemoPlayer, DemoProduct, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
+import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoOrder, DemoOrderStatus, DemoPayment, DemoPaymentMethod, DemoPaymentOutcome, DemoPlayer, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
 import { LanguageService } from '../../core/i18n/language.service';
 import { AdminPageKey, DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
 import { DemoModalService } from '../../core/ui/demo-modal.service';
@@ -13,7 +13,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DEMO_MODE, REAL_ADMIN_PATHS, isRealAdminPath } from '../../core/config/demo-mode';
 import { SessionService } from '../../core/auth/session.service';
 import { API_URL } from '../../core/config/api';
-import { centsToDollars, dollarsToCents } from '../../core/shop/money';
+import { centsToDollars, dollarsToCents, formatPrice } from '../../core/shop/money';
+import { PublicShopService, safeHttpsUrl } from '../../core/shop/public-shop.service';
 
 interface PublicArticle {
   slug: string;
@@ -270,9 +271,10 @@ export class PortalPage {
   });
   readonly settingsSaved = signal(false);
 
-  readonly product = computed(() =>
-    this.store.products.find(item => item.id === this.slug() || item.id === this.slug().toLowerCase()) ?? this.store.products[0]
-  );
+  // Public shop pages read the real API (see core/shop/public-shop.service.ts).
+  readonly publicShop = inject(PublicShopService);
+  readonly formatPrice = formatPrice;
+  readonly safeHttps = safeHttpsUrl;
 
   readonly canManageNews = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly realProducts = signal<ManagedProduct[]>([]);
@@ -397,8 +399,8 @@ export class PortalPage {
       'news-detail': ['Community update', 'Latest announcement', 'A preview article using sample content.'],
       login: ['Welcome back', 'Connect your Discord account', 'Authentication is a frontend preview. Discord OAuth2 is not connected yet.'],
       whitelist: ['Whitelist application', 'Become a citizen', 'Complete the application form. Your submission will be reviewed by our staff team.'],
-      shop: ['City store', 'Support the community', 'Browse demo products. No real purchases or payments are processed.'],
-      product: ['Product details', 'A closer look', 'Demo product information. Checkout is not connected to a payment provider.'],
+      shop: ['City store', 'Support the community', 'Browse our products. Purchases happen on an external store.'],
+      product: ['Product details', 'A closer look', 'Purchases happen on an external store.'],
       cart: ['Shopping cart', 'Review your selection', 'Your cart is stored locally in this preview.'],
       checkout: ['Checkout', 'Confirm your demo order', 'This is a sandbox-style interface preview. No payment will be collected.'],
       settings: ['Account settings', 'Control your local preferences', 'Manage supported profile, appearance, language and notification preferences.'],
@@ -478,8 +480,9 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
-    this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    // Runs on the first visit and every time only the slug changes (product to product).
+    this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
 
   loadSettings(): void {
@@ -1074,9 +1077,9 @@ export class PortalPage {
   }
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
 
-  addProduct(product: DemoProduct): void {
-    this.store.addToCart(product);
-    this.modal.open({ title: this.tr('Added to cart', 'تمت الإضافة إلى السلة'), message: this.tr('The item was added to your local demo cart. No payment has been made.', 'تمت إضافة المنتج إلى سلة العرض المحلية. لم تتم أي عملية دفع.'), tone: 'success' });
+  // The real cart arrives in step 4. Nothing is added anywhere for now.
+  cartComingSoon(): void {
+    this.modal.open({ title: this.tr('Cart coming soon', 'السلة قريبًا'), message: this.tr('The cart is not available yet. Use the purchase link on the product page.', 'السلة غير متاحة بعد. استخدم رابط الشراء في صفحة المنتج.'), tone: 'info' });
   }
 
   productImageFailed(event: Event): void {

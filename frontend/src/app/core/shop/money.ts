@@ -23,3 +23,11 @@ export function centsToDollars(cents: number): string {
   const rest = cents % 100;
   return `${whole}.${String(rest).padStart(2, '0')}`;
 }
+
+// 1499 + "USD" -> "$14.99"; another currency -> "14.99 EUR".
+// Anything that is not a whole number of cents >= 0 shows "—" instead of a wrong price.
+export function formatPrice(cents: number, currency: string): string {
+  if (!Number.isInteger(cents) || cents < 0) return '—';
+  const amount = centsToDollars(cents);
+  return currency === 'USD' ? `$${amount}` : `${amount} ${currency}`;
+}

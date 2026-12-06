@@ -188,21 +188,33 @@
       }
 
       @case ('shop') {
-        <div class="product-grid product-grid--image-aware">
-          @for (item of store.products; track item.id) {
-            <article class="product-card"><div class="product-art"><span>{{ item.category }}</span>@if (item.image) {<img [src]="item.image" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-info"><span class="date-label">{{ item.category }}</span><h3>{{ item.name }}</h3><p>{{ item.description }}</p><div class="product-buy"><strong>${{ item.price.toFixed(2) }}</strong><div><a [routerLink]="['/shop/product', item.id]" class="text-link">{{ tr('Details', 'Details') }}</a><button class="icon-button" type="button" (click)="addProduct(item)" aria-label="Add to cart">+</button></div></div></div></article>
+        <div class="shop-toolbar"><div><span class="eyebrow">{{ tr('SUPPORTER STORE', 'متجر الداعمين') }}</span><p>{{ tr('Prices in USD. Purchases happen on an external store.', 'الأسعار بالدولار. تتم عمليات الشراء على متجر خارجي.') }}</p></div><a routerLink="/cart" class="btn btn-outline">{{ tr('Cart', 'السلة') }} <b>{{ store.cartCount() }}</b></a></div>
+        @switch (publicShop.listState()) {
+          @case ('loading') { <div class="empty-state panel"><p>{{ tr('Loading products…', 'جارٍ تحميل المنتجات…') }}</p></div> }
+          @case ('error') { <div class="empty-state panel"><h2>{{ tr('Could not load the shop', 'تعذر تحميل المتجر') }}</h2><p>{{ tr('Check your connection and try again.', 'تحقق من اتصالك وحاول مرة أخرى.') }}</p><button class="btn btn-primary" type="button" (click)="publicShop.loadProducts()">{{ tr('Retry', 'إعادة المحاولة') }}</button></div> }
+          @default {
+            <div class="product-grid product-grid--image-aware">
+              @for (item of publicShop.products(); track item.slug) {
+                <article class="product-card"><div class="product-art"><span>{{ item.category }}</span>@if (safeHttps(item.image)) {<img [src]="safeHttps(item.image)" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-info"><span class="date-label">{{ item.category }}</span><h3>{{ item.name }}</h3><p>{{ item.description }}</p><div class="product-buy"><strong>{{ formatPrice(item.price, item.currency) }}</strong><div><a [routerLink]="['/shop/product', item.slug]" class="text-link">{{ tr('Details', 'التفاصيل') }}</a><button class="icon-button" type="button" (click)="cartComingSoon()" [attr.aria-label]="tr('Add to cart', 'أضف إلى السلة')">+</button></div></div></div></article>
+              } @empty {
+                <div class="empty-state panel"><h2>{{ tr('No products yet', 'لا توجد منتجات بعد') }}</h2><p>{{ tr('Come back soon.', 'عد قريبًا.') }}</p></div>
+              }
+            </div>
           }
-        </div>
-        <div class="shop-toolbar"><div><span class="eyebrow">{{ tr('SUPPORTER STORE', 'متجر الداعمين') }}</span><p>{{ tr('Demo catalogue · Prices shown in USD', 'كتالوج تجريبي · الأسعار بالدولار') }}</p></div><a routerLink="/cart" class="btn btn-outline">{{ tr('Cart', 'السلة') }} <b>{{ store.cartCount() }}</b></a></div>
-        <div class="product-grid">
-          @for (item of store.products; track item.id) {
-            <article class="product-card"><div class="product-art"><span>{{ item.category }}</span><strong>{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-info"><span class="date-label">{{ item.category }}</span><h3>{{ item.name }}</h3><p>{{ item.description }}</p><div class="product-buy"><strong>${{ item.price.toFixed(2) }}</strong><div><a [routerLink]="['/shop/product',item.id]" class="text-link">{{ tr('Details', 'التفاصيل') }}</a><button class="icon-button" type="button" (click)="addProduct(item)" [attr.aria-label]="tr('Add to cart','أضف إلى السلة')">+</button></div></div></div></article>
-          }
-        </div>
+        }
       }
 
       @case ('product') {
-        <div class="product-detail panel"><div class="product-detail__art"><span>{{ product().category }}</span><strong>{{ product().name.slice(0,1) }}</strong></div><div class="product-detail__info"><span class="eyebrow">{{ product().category }}</span><h2>{{ product().name }}</h2><p>{{ product().description }}</p><strong class="detail-price">${{ product().price.toFixed(2) }}</strong><p class="fine-print">{{ tr('Demo product. Entitlements are not delivered because no backend is connected.', 'منتج تجريبي. لن يتم تسليم المزايا لعدم ربط الخادم.') }}</p><button class="btn btn-primary" type="button" (click)="addProduct(product())">{{ tr('Add to cart', 'أضف إلى السلة') }}</button><a routerLink="/shop" class="text-link">{{ tr('Back to store', 'العودة للمتجر') }}</a></div></div>
+        @switch (publicShop.productState()) {
+          @case ('loading') { <div class="empty-state panel"><p>{{ tr('Loading product…', 'جارٍ تحميل المنتج…') }}</p></div> }
+          @case ('not-found') { <div class="empty-state panel"><h2>{{ tr('Product not found', 'المنتج غير موجود') }}</h2><p>{{ tr('This product does not exist or is no longer available.', 'هذا المنتج غير موجود أو لم يعد متاحًا.') }}</p><a routerLink="/shop" class="btn btn-primary">{{ tr('Back to store', 'العودة للمتجر') }}</a></div> }
+          @case ('error') { <div class="empty-state panel"><h2>{{ tr('Could not load the product', 'تعذر تحميل المنتج') }}</h2><p>{{ tr('Check your connection and try again.', 'تحقق من اتصالك وحاول مرة أخرى.') }}</p><button class="btn btn-primary" type="button" (click)="publicShop.loadProduct(slug())">{{ tr('Retry', 'إعادة المحاولة') }}</button></div> }
+          @default {
+            @if (publicShop.product(); as item) {
+              <div class="product-detail panel"><div class="product-detail__art"><span>{{ item.category }}</span>@if (safeHttps(item.image)) {<img [src]="safeHttps(item.image)" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-detail__info"><span class="eyebrow">{{ item.category }}</span><h2>{{ item.name }}</h2><p>{{ item.description }}</p><strong class="detail-price">{{ formatPrice(item.price, item.currency) }}</strong>@if (safeHttps(item.buyUrl)) {<a class="btn btn-primary" [href]="safeHttps(item.buyUrl)" target="_blank" rel="noopener noreferrer">{{ tr('Buy on the external store', 'الشراء من المتجر الخارجي') }}</a>} @else {<p class="fine-print">{{ tr('Not available for purchase yet.', 'غير متاح للشراء بعد.') }}</p>}<button class="btn btn-outline" type="button" (click)="cartComingSoon()">{{ tr('Add to cart', 'أضف إلى السلة') }}</button><a routerLink="/shop" class="text-link">{{ tr('Back to store', 'العودة للمتجر') }}</a></div></div>
+            }
+          }
+        }
       }
 
       @case ('cart') {

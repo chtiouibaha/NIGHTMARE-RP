@@ -1,4 +1,20 @@
-import { centsToDollars, dollarsToCents } from './money';
+import { centsToDollars, dollarsToCents, formatPrice } from './money';
+
+describe('formatPrice', () => {
+  it('formats whole cents as a price', () => {
+    expect(formatPrice(1499, 'USD')).toBe('$14.99');
+    expect(formatPrice(7, 'USD')).toBe('$0.07');
+    expect(formatPrice(0, 'USD')).toBe('$0.00');
+    expect(formatPrice(1_000_000, 'USD')).toBe('$10000.00');
+    expect(formatPrice(1499, 'EUR')).toBe('14.99 EUR');
+  });
+
+  it('never shows a wrong price for invalid amounts', () => {
+    expect(formatPrice(-1, 'USD')).toBe('—');
+    expect(formatPrice(14.5, 'USD')).toBe('—');
+    expect(formatPrice(Number.NaN, 'USD')).toBe('—');
+  });
+});
 
 describe('dollarsToCents', () => {
   it('converts dollar text to whole cents', () => {
