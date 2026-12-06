@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { timingSafeEqual } from "node:crypto";
 
 import { buildDiscordAuthorizationUrl } from "../config/discord.js";
+import { getFrontendOrigin } from "../config/env.js";
 import {
   createOAuthState,
   consumeOAuthState
@@ -33,10 +34,7 @@ const redirectToFrontend = (
   res: Response,
   result: string
 ): void => {
-  const frontendUrl =
-    process.env.FRONTEND_URL || "http://localhost:4200";
-
-  const redirectUrl = new URL("/", frontendUrl);
+  const redirectUrl = new URL("/", getFrontendOrigin());
 
   redirectUrl.searchParams.set("auth", result);
 

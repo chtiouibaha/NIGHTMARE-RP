@@ -11,12 +11,13 @@ import {
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTrustedOrigin } from "../middleware/origin.middleware.js";
 import { requirePermission } from "../middleware/permission.middleware.js";
+import { publicLimiter } from "../middleware/rate-limit.middleware.js";
 
 const router = Router();
 
 // Public: published articles only.
-router.get("/", getPublicNews);
-router.get("/article/:slug", getPublicArticle);
+router.get("/", publicLimiter, getPublicNews);
+router.get("/article/:slug", publicLimiter, getPublicArticle);
 
 // Staff: every article, drafts included.
 router.get("/manage", authenticate, requirePermission("News", "View"), getManageNews);

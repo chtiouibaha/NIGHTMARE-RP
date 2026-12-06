@@ -8,7 +8,10 @@ import {
 } from "../models/AuditLog.js";
 import { User } from "../models/User.js";
 
+// At most 200 entries per page, and at most 500 pages (100 000 entries):
+// a bigger page number would make MongoDB skip too many rows.
 export const AUDIT_PAGE_SIZE = 200;
+export const AUDIT_MAX_PAGE = 500;
 
 // Only the Owner sees role changes in the journal.
 const OWNER_ONLY_ACTIONS: AuditAction[] = ["player.role_changed"];
@@ -52,7 +55,8 @@ export const listAuditLogs = async (viewerId: string, page: number) => {
     .limit(AUDIT_PAGE_SIZE + 1)
     .lean();
 
-  const hasMore = rows.length > AUDIT_PAGE_SIZE;
+  // No "older" button after the last allowed page.
+  const hasMore = rows.length > AUDIT_PAGE_SIZE && page < AUDIT_MAX_PAGE;
   const logs = rows.slice(0, AUDIT_PAGE_SIZE);
 
   // Look up the actors' current display names in one query.

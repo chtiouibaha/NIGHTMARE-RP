@@ -1,13 +1,13 @@
 import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
-import { listAuditLogs } from "../services/audit.service.js";
+import { AUDIT_MAX_PAGE, listAuditLogs } from "../services/audit.service.js";
 
 const listSchema = z.strictObject({
-  page: z.coerce.number().int().min(1).max(10_000).default(1)
+  page: z.coerce.number().int().min(1).max(AUDIT_MAX_PAGE).default(1)
 });
 
-// GET /api/audit-logs?page=1
+// GET /api/audit-logs?page=1  (200 entries per page)
 export const getAuditLogs = async (
   req: Request,
   res: Response,
@@ -26,7 +26,7 @@ export const getAuditLogs = async (
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        message: "The only allowed filter is page, a whole number from 1 to 10000."
+        message: `The only allowed filter is page, a whole number from 1 to ${AUDIT_MAX_PAGE}.`
       });
       return;
     }

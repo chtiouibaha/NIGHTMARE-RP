@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { connectDatabase } from "./config/database.js";
+import { checkEnvironment, getFrontendOrigin, getTrustProxyHops } from "./config/env.js";
 import { seedSystemRoles } from "./services/role-seed.service.js";
 import { seedPermissions } from "./services/permission-seed.service.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -14,16 +15,21 @@ import announcementRoutes from "./routes/announcement.routes.js";
 import auditRoutes from "./routes/audit.routes.js";
 import { expireDueBans } from "./services/ban.service.js";
 import whitelistRoutes from "./routes/whitelist.routes.js";
+import { errorHandler, notFoundHandler } from "./middleware/error.middleware.js";
 
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
+// How many proxies to trust for the client IP (rate limits). A number, never true.
+app.set("trust proxy", getTrustProxyHops());
+
 app.use(helmet());
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:4200",
+    // Normalized origin, the same value requireTrustedOrigin checks.
+    origin: getFrontendOrigin(),
     credentials: true
   })
 );
@@ -58,7 +64,19 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+// Must stay last: unknown paths get a JSON 404, errors a short JSON message.
+app.use(notFoundHandler);
+app.use(errorHandler);
+
 const startServer = async (): Promise<void> => {
+  // Refuse to start with missing or unsafe settings (clear message, no stack trace).
+  try {
+    checkEnvironment();
+  } catch (error) {
+    console.error(`Failed to start NIGHTMARE RP Backend.\n${(error as Error).message}`);
+    process.exit(1);
+  }
+
   try {
     await connectDatabase();
     await seedSystemRoles();

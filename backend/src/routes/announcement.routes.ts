@@ -10,11 +10,12 @@ import {
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTrustedOrigin } from "../middleware/origin.middleware.js";
 import { requirePermission } from "../middleware/permission.middleware.js";
+import { publicLimiter } from "../middleware/rate-limit.middleware.js";
 
 const router = Router();
 
 // Public: notices that are live right now.
-router.get("/active", getActive);
+router.get("/active", publicLimiter, getActive);
 
 // Staff.
 router.get("/manage", authenticate, requirePermission("Announcements", "View"), getManage);
