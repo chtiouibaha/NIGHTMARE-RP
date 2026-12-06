@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoOrder, DemoOrderStatus, DemoPayment, DemoPaymentMethod, DemoPaymentOutcome, DemoPlayer, DemoProduct, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
 import { LanguageService } from '../../core/i18n/language.service';
 import { AdminPageKey, DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
@@ -13,6 +13,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DEMO_MODE, REAL_ADMIN_PATHS, isRealAdminPath } from '../../core/config/demo-mode';
 import { SessionService } from '../../core/auth/session.service';
 import { API_URL } from '../../core/config/api';
+import { centsToDollars, dollarsToCents } from '../../core/shop/money';
 
 interface PublicArticle {
   slug: string;
@@ -35,6 +36,14 @@ type PageKey =
 interface DemoRow { id: string; cells: string[]; status: string; }
 type PlayerSortKey = 'name' | 'registeredAt' | 'lastActivity';
 type AuditSortKey = 'timestamp' | 'actionType' | 'actorName';
+
+// A product as GET /api/shop/manage returns it (price in cents).
+interface ManagedProduct { id: string; slug: string; name: string; category: string; description: string; price: number; currency: string; badge: string; image: string; buyUrl: string; active: boolean; createdBy: string | null; }
+interface ShopPermissions { create: boolean; edit: boolean; delete: boolean; }
+
+// Empty, or https:// followed by a domain name (the server checks again).
+const HTTPS_URL_PATTERN = /^(https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:[/?#]\S*)?)?$/;
+const priceValidator: ValidatorFn = control => dollarsToCents(String(control.value ?? '')) === null ? { price: true } : null;
 type TicketSortKey = 'createdAt' | 'updatedAt';
 
 export function filterDemoFiveMPlayers(players: DemoFiveMOnlinePlayer[], query: string, status: 'all' | DemoFiveMOnlinePlayer['status']): DemoFiveMOnlinePlayer[] {
@@ -266,7 +275,20 @@ export class PortalPage {
   );
 
   readonly canManageNews = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
-  readonly canManageShop = computed(() => this.auth.canManageShop());
+  readonly realProducts = signal<ManagedProduct[]>([]);
+  readonly shopCan = signal<ShopPermissions>({ create: false, edit: false, delete: false });
+  // 'new' while creating, a product id while editing, null when the form is closed.
+  readonly editingProductId = signal<string | null>(null);
+  readonly productForm = this.fb.nonNullable.group({
+    name: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(80)]],
+    category: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(40)]],
+    description: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(1000)]],
+    price: ['', [Validators.required, priceValidator]],
+    badge: ['', Validators.maxLength(20)],
+    image: ['', [Validators.maxLength(500), Validators.pattern(HTTPS_URL_PATTERN)]],
+    buyUrl: ['', [Validators.maxLength(500), Validators.pattern(HTTPS_URL_PATTERN)]],
+    active: [false]
+  });
   readonly canManageApplications = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManageBans = computed(() => ['Owner', 'Supervisor'].includes(this.session.user()?.role ?? ''));
   readonly canManagePlayers = computed(() => false);
@@ -362,7 +384,7 @@ export class PortalPage {
   confirmClearNotifications(): void { this.modal.open({ title: this.tr('Clear notifications', 'مسح الإشعارات'), message: this.tr('Remove all notifications for this demo account?', 'هل تريد حذف جميع إشعارات هذا الحساب التجريبي؟'), tone: 'warning', confirmLabel: this.tr('Clear all', 'مسح الكل'), onConfirm: () => this.store.clearNotifications() }); }
 
   get isReadOnlyAdmin(): boolean {
-    return this.isAdmin && ((this.page() === 'announcements' && !this.canManageNews()) || (this.page() === 'shop-admin' && !this.canManageShop()));
+    return this.isAdmin && this.page() === 'announcements' && !this.canManageNews();
   }
 
   readonly pageInfo = computed(() => {
@@ -387,7 +409,7 @@ export class PortalPage {
       applications: ['Whitelist management', 'Review applications', 'Sample applications for demonstrating administrative workflows.'],
       bans: ['Ban management', 'Moderation records', 'Real bans. A banned account cannot log in. In-game (FiveM) enforcement is not connected yet.'],
       roles: ['Discord roles', 'Role configuration', 'Preview role mappings. Discord changes are not executed.'],
-      'shop-admin': ['Shop management', 'Manage the catalogue', 'Preview product management and availability controls.'],
+      'shop-admin': ['Shop management', 'Manage the catalogue', 'Products, prices and external purchase links. This site takes no payment.'],
       vehicles: ['Vehicle management', 'City vehicle catalogue', 'Sample vehicle records for the administration interface.'],
       businesses: ['Business management', 'Registered businesses', 'Sample businesses and ownership information.'],
       houses: ['House management', 'Property directory', 'Sample property records for administration.'],
@@ -426,7 +448,6 @@ export class PortalPage {
         { id: 'ROLE-02', cells: ['Whitelist', 'Approved applicants', 'On approval'], status: 'Enabled' },
         { id: 'ROLE-03', cells: ['Supporter', 'Store entitlement', 'Manual preview'], status: 'Disabled' }
       ],
-      'shop-admin': this.store.products.map(p => ({ id: p.id, cells: [p.name, p.category, '$' + p.price.toFixed(2)], status: 'Published' })),
       vehicles: [
         { id: 'VEH-001', cells: ['Sultan RS', 'Sports', 'Premium showroom'], status: 'Available' },
         { id: 'VEH-002', cells: ['Buffalo STX', 'Muscle', 'City dealership'], status: 'Available' },
@@ -457,7 +478,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -1082,25 +1103,73 @@ export class PortalPage {
     this.demoAction('News article deleted');
   }
 
-  createShopProduct(): void {
-    if (!this.store.createProduct({ id: `product-${Date.now()}`, name: 'New Demo Item', category: 'Utilities', description: 'A locally created demo shop item.', price: 5 })) {
-      return this.demoAction('You do not have permission to manage the shop');
-    }
-    this.demoAction('Shop item created');
+  // Real shop admin. Buttons follow shopCan (sent by the server); the server checks again.
+  private loadManageProducts(): void {
+    this.http
+      .get<{ products: ManagedProduct[]; can: ShopPermissions }>(`${API_URL}/shop/manage`, { withCredentials: true })
+      .subscribe({
+        next: response => { this.realProducts.set(response.products); this.shopCan.set(response.can); },
+        error: () => this.modal.open({ title: 'Could not load products', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+      });
   }
 
-  editShopProduct(id: string): void {
-    if (!this.store.updateProduct(id, { description: 'Updated locally by the Owner.' })) {
-      return this.demoAction('You do not have permission to manage the shop');
-    }
-    this.demoAction('Shop item updated');
+  priceLabel(cents: number): string { return `$${centsToDollars(cents)}`; }
+
+  openProductEditor(product?: ManagedProduct): void {
+    this.editingProductId.set(product ? product.id : 'new');
+    this.productForm.reset(product
+      ? { name: product.name, category: product.category, description: product.description, price: centsToDollars(product.price), badge: product.badge, image: product.image, buyUrl: product.buyUrl, active: product.active }
+      : { name: '', category: '', description: '', price: '', badge: '', image: '', buyUrl: '', active: false });
   }
 
-  deleteShopProduct(id: string): void {
-    if (!this.store.deleteProduct(id)) {
-      return this.demoAction('You do not have permission to manage the shop');
-    }
-    this.demoAction('Shop item deleted');
+  closeProductEditor(): void { this.editingProductId.set(null); }
+
+  saveProduct(): void {
+    this.productForm.markAllAsTouched();
+    const editing = this.editingProductId();
+    const value = this.productForm.getRawValue();
+    // The one place where the typed dollars become whole cents.
+    const price = dollarsToCents(value.price);
+    if (!editing || this.productForm.invalid || price === null) return;
+    if (editing === 'new' ? !this.shopCan().create : !this.shopCan().edit) return;
+
+    const body = {
+      name: value.name.trim(),
+      category: value.category.trim(),
+      description: value.description.trim(),
+      price,
+      badge: value.badge.trim(),
+      image: value.image.trim(),
+      buyUrl: value.buyUrl.trim(),
+      active: value.active
+    };
+    const request = editing === 'new'
+      ? this.http.post(`${API_URL}/shop`, body, { withCredentials: true })
+      : this.http.patch(`${API_URL}/shop/${editing}`, body, { withCredentials: true });
+    request.subscribe({
+      next: () => {
+        this.closeProductEditor();
+        this.loadManageProducts();
+        this.modal.open({ title: 'Product saved', message: body.active ? 'The product is visible in the shop.' : 'The product is saved but hidden from the shop.', tone: 'success' });
+      },
+      error: (error: HttpErrorResponse) => this.modal.open({ title: 'Product not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+    });
+  }
+
+  requestDeleteProduct(product: ManagedProduct): void {
+    if (!this.shopCan().delete) return;
+    this.modal.open({
+      title: 'Delete product',
+      message: `Delete “${product.name}”? This cannot be undone.`,
+      tone: 'warning',
+      confirmLabel: 'Delete',
+      onConfirm: () => this.http
+        .delete(`${API_URL}/shop/${product.id}`, { withCredentials: true })
+        .subscribe({
+          next: () => { this.closeProductEditor(); this.loadManageProducts(); this.modal.open({ title: 'Product deleted', message: 'The product was deleted.', tone: 'success' }); },
+          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Product not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+        })
+    });
   }
 
       submitWhitelist(): void {
@@ -1149,7 +1218,6 @@ export class PortalPage {
 
   demoAction(label: string): void {
     if (this.page() === 'announcements' && !this.auth.canManageNews() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
-    if (this.page() === 'shop-admin' && !this.auth.canManageShop() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
     this.modal.open({ title: this.tr(label, label), message: this.tr(label + ' is a preview action. No backend request was made and no data was changed on a server.', 'هذا إجراء تجريبي. لم يتم إرسال طلب إلى الخادم ولم يتم تغيير أي بيانات على خادم.'), tone: 'info' });
   }
 
@@ -1167,7 +1235,6 @@ export class PortalPage {
       applications: ['Applicant', 'Discord', 'Submitted'],
       bans: ['Player', 'Reason', 'Issued by', 'Date'],
       roles: ['Role', 'Purpose', 'Assignment'],
-      'shop-admin': ['Product', 'Category', 'Price'],
       vehicles: ['Vehicle', 'Class', 'Location'],
       businesses: ['Business', 'Category', 'Owner'],
       houses: ['Property', 'Type', 'Owner'],

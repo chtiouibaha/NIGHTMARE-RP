@@ -9,6 +9,7 @@ import { bansGuard } from './core/auth/bans.guard';
 import { newsGuard } from './core/auth/news.guard';
 import { dashboardGuard } from './core/auth/dashboard.guard';
 import { auditGuard } from './core/auth/audit.guard';
+import { shopGuard } from './core/auth/shop.guard';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -33,7 +34,7 @@ export const routes: Routes = [
   { path: 'admin/players', component: PortalPage, canActivate: [playersGuard], data: { page: 'players' } },
   { path: 'admin/bans', component: PortalPage, canActivate: [bansGuard], data: { page: 'bans' } },
   { path: 'admin/roles', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'roles' } },
-  { path: 'admin/shop', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'shop-admin' } },
+  { path: 'admin/shop', component: PortalPage, canActivate: [shopGuard], data: { page: 'shop-admin' } },
   { path: 'admin/vehicles', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'vehicles' } },
   { path: 'admin/businesses', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'businesses' } },
   { path: 'admin/houses', component: PortalPage, canActivate: [staffRouteGuard], data: { page: 'houses' } },

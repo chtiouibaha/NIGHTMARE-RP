@@ -884,26 +884,12 @@ export class DemoStore {
     return this.restoreList(this.auditStorageKey, []);
   }
 
-  createProduct(product: DemoProduct): boolean {
-    if (!this.canManageShop()) return false;
-    this.productState.update(items => [...items, product]);
-    this.recordAudit({ actorName: this.auth.currentAccount()?.name ?? 'Unknown actor', actorRole: this.auth.currentAccount()?.role ?? 'Unknown', actionType: 'Product created', targetType: 'Product', targetId: product.id, description: `Created product “${product.name}”`, newValues: product, status: 'Success' });
-    return true;
-  }
-
+  // Still used by the demo order test (demo-store.spec.ts). The real shop admin uses the API.
   updateProduct(id: string, changes: Partial<Omit<DemoProduct, 'id'>>): boolean {
     if (!this.canManageShop()) return false;
     const previous = this.products.find(item => item.id === id);
     this.productState.update(items => items.map(item => item.id === id ? { ...item, ...changes } : item));
     if (previous) this.recordAudit({ actorName: this.auth.currentAccount()?.name ?? 'Unknown actor', actorRole: this.auth.currentAccount()?.role ?? 'Unknown', actionType: 'Product edited', targetType: 'Product', targetId: id, description: `Edited product “${previous.name}”`, previousValues: previous, newValues: changes, status: 'Success' });
-    return true;
-  }
-
-  deleteProduct(id: string): boolean {
-    if (!this.canManageShop()) return false;
-    const removed = this.products.find(item => item.id === id);
-    this.productState.update(items => items.filter(item => item.id !== id));
-    if (removed) this.recordAudit({ actorName: this.auth.currentAccount()?.name ?? 'Unknown actor', actorRole: this.auth.currentAccount()?.role ?? 'Unknown', actionType: 'Product deleted', targetType: 'Product', targetId: id, description: `Deleted product “${removed.name}”`, previousValues: removed, status: 'Success' });
     return true;
   }
 }

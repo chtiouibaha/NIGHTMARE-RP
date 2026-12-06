@@ -6,7 +6,7 @@ export const DEMO_MODE = isDevMode();
 
 // Admin pages that are connected to the real backend.
 // This list also hides the "DEMO ADMIN AREA" badge on those pages.
-export const REAL_ADMIN_PATHS = ['/admin', '/admin/players', '/admin/applications', '/admin/bans', '/admin/announcements', '/admin/audit'];
+export const REAL_ADMIN_PATHS = ['/admin', '/admin/players', '/admin/applications', '/admin/bans', '/admin/announcements', '/admin/audit', '/admin/shop'];
 
 // True when a URL path (query string, hash and trailing slash ignored) is a real admin page.
 export function isRealAdminPath(path: string): boolean {

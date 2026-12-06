@@ -12,7 +12,7 @@ describe('isRealAdminPath', () => {
   });
 
   it('rejects demo pages and the player tickets page', () => {
-    expect(isRealAdminPath('/admin/shop')).toBe(false);
+    expect(isRealAdminPath('/admin/vehicles')).toBe(false);
     expect(isRealAdminPath('/admin/tickets')).toBe(false);
     expect(isRealAdminPath('/tickets')).toBe(false);
   });
