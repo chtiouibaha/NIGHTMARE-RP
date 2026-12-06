@@ -10,7 +10,7 @@ import { DemoDiscordService } from '../../core/integrations/demo-discord.service
 import { DemoFiveMOnlinePlayer, DemoFiveMResource, DemoFiveMService, DemoFiveMServerEvent, DemoFiveMResourceState } from '../../core/data/demo-fivem.service';
 import { AnalyticsRangeKey, DemoAnalyticsService } from '../../core/data/demo-analytics.service';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DEMO_MODE, REAL_ADMIN_PATHS } from '../../core/config/demo-mode';
+import { DEMO_MODE, REAL_ADMIN_PATHS, isRealAdminPath } from '../../core/config/demo-mode';
 import { SessionService } from '../../core/auth/session.service';
 import { API_URL } from '../../core/config/api';
 
@@ -144,6 +144,9 @@ export class PortalPage {
   readonly sendingApplication = signal(false);
 
   readonly page = signal<PageKey>((this.route.snapshot.data['page'] as PageKey) || 'concept');
+  // The URL path of this page, for example '/admin/audit' (two routes can share one page key).
+  readonly currentPath = signal(this.routePath());
+  readonly isRealAdminPage = computed(() => isRealAdminPath(this.currentPath()));
   readonly slug = signal(this.route.snapshot.paramMap.get('slug') || '');
   readonly activeRule = signal(0);
   readonly searchTerm = signal('');
@@ -196,6 +199,9 @@ export class PortalPage {
   readonly auditPage = signal(1);
   readonly auditPageSize = 8;
   readonly selectedAuditEvent = signal<DemoAuditEvent | null>(null);
+  readonly realAuditEvents = signal<DemoAuditEvent[]>([]);
+  readonly auditLoadedPage = signal(0);
+  readonly auditHasMore = signal(false);
   readonly ticketMode = signal<'player' | 'staff'>('player');
   readonly ticketSearch = signal('');
   readonly ticketStatusFilter = signal<'all' | DemoTicketStatus>('all');
@@ -317,11 +323,11 @@ export class PortalPage {
     return this.store.unbanRequests().filter(request => (!query || `${request.applicant} ${request.reason} ${request.id}`.toLowerCase().includes(query)) && (status === 'all' || request.status === status));
   });
   readonly publishedNews = computed(() => this.store.getPublishedNews());
-  readonly filteredAuditEvents = computed(() => filterAuditEvents(this.store.getVisibleAuditEvents(), this.auditSearch(), this.auditActionFilter(), this.auditRoleFilter(), this.auditDateFilter(), this.auditSort()));
+  readonly filteredAuditEvents = computed(() => filterAuditEvents(this.realAuditEvents(), this.auditSearch(), this.auditActionFilter(), this.auditRoleFilter(), this.auditDateFilter(), this.auditSort()));
   readonly pagedAuditEvents = computed(() => { const start = (this.auditPage() - 1) * this.auditPageSize; return this.filteredAuditEvents().slice(start, start + this.auditPageSize); });
   readonly auditPageCount = computed(() => Math.max(1, Math.ceil(this.filteredAuditEvents().length / this.auditPageSize)));
-  readonly auditActionTypes = computed(() => [...new Set(this.store.getVisibleAuditEvents().map(event => event.actionType))]);
-  readonly auditRoles = computed(() => [...new Set(this.store.getVisibleAuditEvents().map(event => event.actorRole))]);
+  readonly auditActionTypes = computed(() => [...new Set(this.realAuditEvents().map(event => event.actionType))]);
+  readonly auditRoles = computed(() => [...new Set(this.realAuditEvents().map(event => event.actorRole))]);
   readonly filteredTickets = computed(() => filterDemoTickets(this.store.getVisibleTickets(), this.ticketSearch(), this.ticketStatusFilter(), this.ticketCategoryFilter(), this.ticketPriorityFilter(), this.ticketAssignedFilter(), this.ticketSort()));
   readonly canViewFiveM = computed(() => this.fivem.canView());
   readonly filteredFiveMPlayers = computed(() => filterDemoFiveMPlayers(this.canViewFiveM() ? this.fivem.onlinePlayers : [], this.fivemPlayerSearch(), this.fivemPlayerStatus()));
@@ -387,7 +393,7 @@ export class PortalPage {
       houses: ['House management', 'Property directory', 'Sample property records for administration.'],
       orders: ['Orders & payments', 'Commerce overview', 'Demo orders only. No payment provider is connected.'],
       announcements: ['News', 'Community communication', 'Create, edit, publish and delete news articles. Homepage notices are managed below.'],
-      audit: ['Audit logs', 'Administrative activity', 'Sample log events for the future audit system.'],
+      audit: ['Audit logs', 'Administrative activity', 'Read-only journal of administrative actions recorded by the server.'],
       tickets: ['Support tickets', 'Help desk', 'Local player and staff support conversations.'],
       fivem: ['FiveM server', 'Server management', 'Read-only demo telemetry for the NIGHTMARE RP FiveM server.'],
       analytics: ['Admin analytics', 'Reports and insights', 'Aggregated insights calculated from available local demo records.'],
@@ -451,7 +457,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     this.route.paramMap.subscribe(params => this.slug.set(params.get('slug') || ''));
   }
 
@@ -867,6 +873,36 @@ export class PortalPage {
       });
   }
 
+  // Page 1 replaces the list; later pages add older events at the end.
+  loadAuditLogs(page: number): void {
+    this.http
+      .get<{ page: number; hasMore: boolean; logs: { id: string; isSystem: boolean; actorName: string | null; actorRole: string; actionType: string; targetType: string; targetId: string; description: string; previousValues: Record<string, string> | null; newValues: Record<string, string> | null; timestamp: string }[] }>(`${API_URL}/audit-logs`, { params: { page }, withCredentials: true })
+      .subscribe({
+        next: response => {
+          const events: DemoAuditEvent[] = response.logs.map(item => ({
+            id: item.id,
+            actorName: item.isSystem ? this.tr('System', 'النظام') : item.actorName ?? this.tr('Deleted account', 'حساب محذوف'),
+            actorRole: item.isSystem ? this.tr('System', 'النظام') : item.actorRole,
+            actionType: item.actionType,
+            targetType: item.targetType,
+            targetId: item.targetId,
+            description: item.description,
+            timestamp: item.timestamp,
+            previousValues: item.previousValues ?? undefined,
+            newValues: item.newValues ?? undefined,
+            status: 'Success'
+          }));
+          this.realAuditEvents.update(current => (page === 1 ? events : [...current, ...events]));
+          this.auditLoadedPage.set(response.page);
+          this.auditHasMore.set(response.hasMore);
+          if (page === 1) this.auditPage.set(1);
+        },
+        error: () => this.modal.open({ title: 'Could not load audit logs', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+      });
+  }
+
+  loadOlderAuditLogs(): void { this.loadAuditLogs(this.auditLoadedPage() + 1); }
+
     private loadBans(): void {
     this.http
       .get<{ bans: { id: string; playerId: string | null; username: string | null; displayName: string | null; reason: string; type: 'temporary' | 'permanent'; status: 'active' | 'lifted' | 'expired'; startsAt: string; expiresAt: string | null; staffMember: string | null }[] }>(`${API_URL}/bans`, { withCredentials: true })
@@ -1115,6 +1151,10 @@ export class PortalPage {
     if (this.page() === 'announcements' && !this.auth.canManageNews() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
     if (this.page() === 'shop-admin' && !this.auth.canManageShop() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
     this.modal.open({ title: this.tr(label, label), message: this.tr(label + ' is a preview action. No backend request was made and no data was changed on a server.', 'هذا إجراء تجريبي. لم يتم إرسال طلب إلى الخادم ولم يتم تغيير أي بيانات على خادم.'), tone: 'info' });
+  }
+
+  private routePath(): string {
+    return '/' + this.route.snapshot.url.map(segment => segment.path).join('/');
   }
 
   get isAdmin(): boolean {

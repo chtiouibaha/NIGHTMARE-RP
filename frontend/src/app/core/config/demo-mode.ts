@@ -5,4 +5,11 @@ import { isDevMode } from '@angular/core';
 export const DEMO_MODE = isDevMode();
 
 // Admin pages that are connected to the real backend.
-export const REAL_ADMIN_PATHS = ['/admin/players', '/admin/applications', '/admin/bans', '/admin/announcements'];
+// This list also hides the "DEMO ADMIN AREA" badge on those pages.
+export const REAL_ADMIN_PATHS = ['/admin', '/admin/players', '/admin/applications', '/admin/bans', '/admin/announcements', '/admin/audit'];
+
+// True when a URL path (query string, hash and trailing slash ignored) is a real admin page.
+export function isRealAdminPath(path: string): boolean {
+  const clean = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  return REAL_ADMIN_PATHS.includes(clean);
+}

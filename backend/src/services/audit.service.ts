@@ -1,0 +1,76 @@
+import type { ClientSession } from "mongoose";
+
+import {
+  AuditLog,
+  type AuditAction,
+  type AuditTarget,
+  type AuditValues
+} from "../models/AuditLog.js";
+import { User } from "../models/User.js";
+
+export const AUDIT_PAGE_SIZE = 200;
+
+// Only the Owner sees role changes in the journal.
+const OWNER_ONLY_ACTIONS: AuditAction[] = ["player.role_changed"];
+
+export interface AuditEntryInput {
+  // Leave empty for actions done by the system.
+  actorId?: string;
+  actorRole: string;
+  actionType: AuditAction;
+  targetType: AuditTarget;
+  targetId: string;
+  description: string;
+  previousValues?: AuditValues;
+  newValues?: AuditValues;
+}
+
+// Writes one entry. Pass the session of the surrounding transaction so the
+// entry and the action are saved together, or not at all.
+export const recordAudit = async (
+  entry: AuditEntryInput,
+  session?: ClientSession
+): Promise<void> => {
+  await AuditLog.create([entry], { session });
+};
+
+export const listAuditLogs = async (viewerId: string, page: number) => {
+  const viewer = await User.findById(viewerId).select("role").lean();
+  const filter =
+    viewer?.role === "Owner" ? {} : { actionType: { $nin: OWNER_ONLY_ACTIONS } };
+
+  // One extra row tells us whether an older page exists.
+  const rows = await AuditLog.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .skip((page - 1) * AUDIT_PAGE_SIZE)
+    .limit(AUDIT_PAGE_SIZE + 1)
+    .lean();
+
+  const hasMore = rows.length > AUDIT_PAGE_SIZE;
+  const logs = rows.slice(0, AUDIT_PAGE_SIZE);
+
+  // Look up the actors' current display names in one query.
+  const actorIds = [...new Set(logs.flatMap(log => (log.actorId ? [log.actorId.toString()] : [])))];
+  const actors = await User.find({ _id: { $in: actorIds } }).select("displayName").lean();
+  const names = new Map(actors.map(actor => [actor._id.toString(), actor.displayName]));
+
+  return {
+    page,
+    hasMore,
+    logs: logs.map(log => ({
+      id: log._id.toString(),
+      // No actor recorded: the system did it (shown as "System").
+      isSystem: !log.actorId,
+      // Null with isSystem false: the account no longer exists.
+      actorName: log.actorId ? names.get(log.actorId.toString()) ?? null : null,
+      actorRole: log.actorRole,
+      actionType: log.actionType,
+      targetType: log.targetType,
+      targetId: log.targetId,
+      description: log.description,
+      previousValues: log.previousValues ?? null,
+      newValues: log.newValues ?? null,
+      timestamp: log.createdAt
+    }))
+  };
+};
