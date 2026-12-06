@@ -16,6 +16,7 @@
     </nav>
 
     <div class="navbar__actions">
+      @if (demoMode) {
       <div class="test-login">
         <button class="test-login__trigger" type="button" (click)="toggleTestAccounts()" [attr.aria-expanded]="testAccountsOpen()">
           <span class="test-login__pulse"></span>{{ auth.currentAccount() ? 'TEST: ' + auth.currentAccount()!.role : 'TEST LOGIN' }} <span class="test-login__chevron">⌄</span>
@@ -36,6 +37,7 @@
           </div>
         }
       </div>
+      }
       <a class="navbar__hub" routerLink="/hub" [title]="'nav.playerHub' | transloco">{{ 'nav.playerHubShort' | transloco }}</a>
       <a class="navbar__admin" routerLink="/admin" [title]="'nav.admin' | transloco">{{ 'nav.adminShort' | transloco }}</a>
       <a class="navbar__cart" routerLink="/cart" [title]="'nav.cart' | transloco">{{ 'nav.cart' | transloco }}</a>

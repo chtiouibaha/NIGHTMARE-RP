@@ -10,6 +10,7 @@ import { DemoDiscordService } from '../../core/integrations/demo-discord.service
 import { DemoFiveMOnlinePlayer, DemoFiveMResource, DemoFiveMService, DemoFiveMServerEvent, DemoFiveMResourceState } from '../../core/data/demo-fivem.service';
 import { AnalyticsRangeKey, DemoAnalyticsService } from '../../core/data/demo-analytics.service';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { DEMO_MODE, REAL_ADMIN_PATHS } from '../../core/config/demo-mode';
 import { SessionService } from '../../core/auth/session.service';
 import { API_URL } from '../../core/config/api';
 
@@ -1064,6 +1065,7 @@ export class PortalPage {
 
   get adminLinks() {
     const realStaff = ['Owner', 'Admin', 'Supervisor', 'Moderator'].includes(this.session.user()?.role ?? '');
+    if (!DEMO_MODE) return realStaff ? this.allAdminLinks.filter(link => REAL_ADMIN_PATHS.includes(link[0])) : [];
     return this.allAdminLinks.filter(link => realStaff || this.auth.canAccessAdminPage(link[4] as AdminPageKey));
   }
 }

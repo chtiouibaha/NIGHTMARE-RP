@@ -7,6 +7,7 @@ import { LanguageService } from '../../i18n/language.service';
 import { DemoAccount, DemoAuthService } from '../../auth/demo-auth.service';
 import { DemoModalService } from '../../ui/demo-modal.service';
 import { DemoStore } from '../../data/demo-store';
+import { DEMO_MODE } from '../../config/demo-mode';
 import { SessionService } from '../../auth/session.service';
 
 @Component({
@@ -24,6 +25,7 @@ export class Navbar {
   private readonly modal = inject(DemoModalService);
   readonly store = inject(DemoStore);
 
+  readonly demoMode = DEMO_MODE;
   readonly mobileMenuOpen = signal(false);
   readonly testAccountsOpen = signal(false);
   readonly accountMenuOpen = signal(false);
