@@ -1,0 +1,17 @@
+// Styles used only by the public news list (/news). Shared portal styles live in src/styles/_portal-shared.scss.
+:host {display:block}
+.news-grid {display:grid;grid-template-columns:repeat(3, 1fr);gap:20px}
+.news-card {overflow:hidden;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:#121212}
+.news-art {position:relative;overflow:hidden;height:170px;display:flex;flex-direction:column;justify-content:space-between;padding:20px;background:radial-gradient(circle at 75% 35%, rgba(216, 59, 80, 0.42), transparent 35%), linear-gradient(130deg, #260b10, #090909 70%)}
+.news-art img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.news-art span, .news-art small {position:relative;text-shadow:0 1px 6px #000}
+.news-art span {font-size:32px;font-weight:900;color:rgba(255, 255, 255, 0.8)}
+.news-art small {font-size:9px;letter-spacing:3px;color:#c7a1a5}
+.news-art.alt {background:radial-gradient(circle at 30% 45%, rgba(216, 59, 80, 0.28), transparent 40%), linear-gradient(130deg, #161616, #310d14)}
+.news-card__body {padding:22px}
+.news-card__body .date-label {font-size:9px}
+.news-card__body h2 {font-size:20px;margin:12px 0}
+.news-card__body p {font-size:13px;min-height:68px}
+@media (max-width: 1000px) {.news-grid {grid-template-columns:repeat(2, 1fr)}}
+@media (max-width: 760px) {.news-grid {grid-template-columns:1fr 1fr}}
+@media (max-width: 520px) {.news-grid {grid-template-columns:1fr}}

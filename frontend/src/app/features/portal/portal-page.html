@@ -72,28 +72,11 @@
       }
 
       @case ('news') {
-        @if (newsState() === 'error') {
-          <div class="empty-state panel"><h2>{{ tr('News could not be loaded', 'تعذر تحميل الأخبار') }}</h2><p>{{ tr('Please try again in a moment.', 'يرجى المحاولة بعد قليل.') }}</p></div>
-        } @else if (newsState() === 'ready' && !publicNews().length) {
-          <div class="empty-state panel"><h2>{{ tr('No news yet', 'لا توجد أخبار بعد') }}</h2><p>{{ tr('Check back soon for community updates.', 'عد قريباً لمتابعة أخبار المجتمع.') }}</p></div>
-        } @else {
-        <div class="news-grid">
-          @for (item of publicNews(); track item.slug; let i = $index) {
-            <article class="news-card">
-              <div class="news-art" [class.alt]="i % 2 === 1">@if (item.coverImage) {<img [src]="item.coverImage" [alt]="item.title" (error)="$any($event.target).hidden = true">}<span>N/{{ (i + 1).toString().padStart(2, '0') }}</span><small>{{ item.category.toUpperCase() }}</small></div>
-              <div class="news-card__body"><span class="date-label">{{ item.publishedAt ? (item.publishedAt.slice(0, 10)) : '' }} · {{ item.author }}</span><h2>{{ item.title }}</h2><p>{{ item.summary }}</p><a [routerLink]="['/news', item.slug]" class="text-link">{{ tr('Read article', 'اقرأ المقال') }} →</a></div>
-            </article>
-          }
-        </div>
-        }
+        <nr-news-page />
       }
 
       @case ('news-detail') {
-        @if (publicArticle(); as article) {
-          <article class="panel article-panel"><span class="date-label">{{ article.publishedAt ? article.publishedAt.slice(0, 10) : '' }} · {{ article.author }}</span><h2>{{ article.title }}</h2><p>{{ article.summary }}</p><p style="white-space: pre-line">{{ article.content }}</p><a routerLink="/news" class="text-link">← {{ tr('Back to news', 'العودة للأخبار') }}</a></article>
-        } @else if (newsState() === 'error') {
-          <article class="panel article-panel"><h2>{{ tr('Article not found', 'المقال غير موجود') }}</h2><a routerLink="/news" class="text-link">← {{ tr('Back to news', 'العودة للأخبار') }}</a></article>
-        }
+        <nr-news-detail-page />
       }
 
           @case ('login') {

@@ -29,21 +29,6 @@
 .accordion-item .rule-index {color:var(--color-accent);font-weight:900}
 .accordion-item .plus {margin-left:auto;color:var(--color-accent);font-size:22px}
 .accordion-item .accordion-item p {padding:0 20px 20px 58px;margin:0;font-size:14px}
-.news-grid {display:grid;grid-template-columns:repeat(3, 1fr);gap:20px}
-.news-card {overflow:hidden;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:#121212}
-.news-art {position:relative;overflow:hidden;height:170px;display:flex;flex-direction:column;justify-content:space-between;padding:20px;background:radial-gradient(circle at 75% 35%, rgba(216, 59, 80, 0.42), transparent 35%), linear-gradient(130deg, #260b10, #090909 70%)}
-.news-art img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.news-art span, .news-art small {position:relative;text-shadow:0 1px 6px #000}
-.news-art span {font-size:32px;font-weight:900;color:rgba(255, 255, 255, 0.8)}
-.news-art small {font-size:9px;letter-spacing:3px;color:#c7a1a5}
-.news-art.alt {background:radial-gradient(circle at 30% 45%, rgba(216, 59, 80, 0.28), transparent 40%), linear-gradient(130deg, #161616, #310d14)}
-.news-card__body {padding:22px}
-.news-card__body .date-label {font-size:9px}
-.news-card__body h2 {font-size:20px;margin:12px 0}
-.news-card__body p {font-size:13px;min-height:68px}
-.article-panel {max-width:850px;margin:auto;padding:42px}
-.article-panel h2 {font-size:34px;margin-top:20px}
-.article-panel p {margin:18px 0}
 .auth-wrap {max-width:520px;margin:0 auto}
 .auth-card {text-align:center;padding:42px}
 .auth-card .discord-mark {width:64px;height:64px;margin:0 auto 22px;border-radius:20px;display:grid;place-items:center;background:#5865f2;color:white;font-size:36px}
@@ -181,9 +166,9 @@
 .muted {color:var(--color-text-muted);font-size:13px}
 :host-context([dir=rtl]) .page-hero h1 {letter-spacing:0}
 :host-context([dir=rtl]) .breadcrumbs {flex-direction:row-reverse}
-@media (max-width: 1000px) {.news-grid, .product-grid {grid-template-columns:repeat(2, 1fr)} .admin-layout {grid-template-columns:1fr} .integration-grid {grid-template-columns:repeat(2, 1fr)}}
-@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .form-layout, .hub-grid, .product-detail {grid-template-columns:1fr} .form-aside {position:static} .tile-grid.three {grid-template-columns:1fr} .news-grid, .product-grid {grid-template-columns:1fr 1fr} .product-detail {padding:20px} .product-detail__art {min-height:240px} .accordion-item p {padding-left:20px} .player-detail__grid {grid-template-columns:repeat(2, 1fr)} .unban-meta {grid-template-columns:repeat(2, 1fr)} .application-answers dl {grid-template-columns:1fr;gap:5px} .application-answers dd {margin-bottom:10px}}
-@media (max-width: 520px) {.news-grid, .product-grid, .integration-grid {grid-template-columns:1fr} .page-hero h1 {letter-spacing:-1px}}
+@media (max-width: 1000px) {.product-grid {grid-template-columns:repeat(2, 1fr)} .admin-layout {grid-template-columns:1fr} .integration-grid {grid-template-columns:repeat(2, 1fr)}}
+@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .form-layout, .hub-grid, .product-detail {grid-template-columns:1fr} .form-aside {position:static} .tile-grid.three {grid-template-columns:1fr} .product-grid {grid-template-columns:1fr 1fr} .product-detail {padding:20px} .product-detail__art {min-height:240px} .accordion-item p {padding-left:20px} .player-detail__grid {grid-template-columns:repeat(2, 1fr)} .unban-meta {grid-template-columns:repeat(2, 1fr)} .application-answers dl {grid-template-columns:1fr;gap:5px} .application-answers dd {margin-bottom:10px}}
+@media (max-width: 520px) {.product-grid, .integration-grid {grid-template-columns:1fr} .page-hero h1 {letter-spacing:-1px}}
 // Also in _portal-shared.scss. Kept here too so it still overrides the page rules above at this width (same order as before).
 @media (max-width: 520px) {.panel {padding:20px}}
 @media (max-width: 520px) {.intro-main {padding:24px} .stat-row {gap:18px} .stat-row strong {font-size:21px} .shop-toolbar {align-items:flex-start} .product-art {height:170px} .product-info {padding:18px} .product-buy {align-items:flex-end;flex-wrap:wrap}}

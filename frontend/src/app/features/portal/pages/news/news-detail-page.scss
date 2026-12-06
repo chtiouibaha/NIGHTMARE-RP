@@ -1,0 +1,7 @@
+// Styles used only by the public news article page (/news/:slug). Shared portal styles live in src/styles/_portal-shared.scss.
+:host {display:block}
+.article-panel {max-width:850px;margin:auto;padding:42px}
+.article-panel h2 {font-size:34px;margin-top:20px}
+.article-panel p {margin:18px 0}
+// Also in _portal-shared.scss. Repeated here so the article panel still gets 20px padding on small screens (it did before the move).
+@media (max-width: 520px) {.panel {padding:20px}}

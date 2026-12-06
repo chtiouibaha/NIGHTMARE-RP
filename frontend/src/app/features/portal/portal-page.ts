@@ -16,17 +16,9 @@ import { API_URL } from '../../core/config/api';
 import { centsToDollars, dollarsToCents, formatPrice } from '../../core/shop/money';
 import { PublicShopService, isPurchasable, safeHttpsUrl } from '../../core/shop/public-shop.service';
 import { CartService, priceCart } from '../../core/shop/cart.service';
-
-interface PublicArticle {
-  slug: string;
-  title: string;
-  summary: string;
-  content?: string;
-  category: 'update' | 'event' | 'announcement';
-  coverImage: string;
-  publishedAt: string | null;
-  author: string;
-}
+import { PublicArticle } from './pages/news/public-article';
+import { NewsPage } from './pages/news/news-page';
+import { NewsDetailPage } from './pages/news/news-detail-page';
 
 type PageKey =
   | 'concept' | 'rules' | 'activities' | 'news' | 'news-detail' | 'login'
@@ -134,7 +126,7 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -179,9 +171,6 @@ export class PortalPage {
   readonly realBans = signal<DemoBan[]>([]);
   readonly realNews = signal<DemoNewsArticle[]>([]);
   readonly realAnnouncements = signal<DemoAnnouncement[]>([]);
-  readonly publicNews = signal<PublicArticle[]>([]);
-  readonly publicArticle = signal<PublicArticle | null>(null);
-  readonly newsState = signal<'loading' | 'ready' | 'error'>('loading');
   readonly banPlayerId = signal('');
   readonly banReasonText = signal('');
   readonly banTypeChoice = signal<'temporary' | 'permanent'>('temporary');
@@ -456,7 +445,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
@@ -797,23 +786,6 @@ export class PortalPage {
           },
           error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
         })
-    });
-  }
-
-    private loadPublicNews(): void {
-    this.newsState.set('loading');
-    this.http.get<{ articles: PublicArticle[] }>(`${API_URL}/news`).subscribe({
-      next: response => { this.publicNews.set(response.articles); this.newsState.set('ready'); },
-      error: () => this.newsState.set('error')
-    });
-  }
-
-    private loadPublicArticle(slug: string): void {
-    this.newsState.set('loading');
-    this.publicArticle.set(null);
-    this.http.get<{ article: PublicArticle }>(`${API_URL}/news/article/${encodeURIComponent(slug)}`).subscribe({
-      next: response => { this.publicArticle.set(response.article); this.newsState.set('ready'); },
-      error: () => this.newsState.set('error')
     });
   }
 
