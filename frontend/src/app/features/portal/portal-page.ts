@@ -338,7 +338,7 @@ export class PortalPage {
       news: ['News & announcements', 'What is happening in NIGHTMARE', 'The latest community updates and server announcements.'],
       'news-detail': ['Community update', 'Latest announcement', 'A preview article using sample content.'],
       login: ['Welcome back', 'Connect your Discord account', 'Authentication is a frontend preview. Discord OAuth2 is not connected yet.'],
-      whitelist: ['Whitelist application', 'Become a citizen', 'Complete the application form. Your submission will be Complete the application form. Our staff team will review it..'],
+      whitelist: ['Whitelist application', 'Become a citizen', 'Complete the application form. Your submission will be reviewed by our staff team.'],
       shop: ['City store', 'Support the community', 'Browse demo products. No real purchases or payments are processed.'],
       product: ['Product details', 'A closer look', 'Demo product information. Checkout is not connected to a payment provider.'],
       cart: ['Shopping cart', 'Review your selection', 'Your cart is stored locally in this preview.'],
