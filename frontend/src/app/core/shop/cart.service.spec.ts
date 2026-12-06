@@ -142,6 +142,7 @@ describe('priceCart', () => {
     );
     expect(rows.map(row => [row.slug, row.lineTotal])).toEqual([['a', 4497], ['b', 29]]);
     expect(total).toBe(4526);
+    expect(rows.map(row => row.buyUrl)).toEqual(['', '']); // copied from the API product
     expect(Number.isInteger(total)).toBe(true);
   });
 });

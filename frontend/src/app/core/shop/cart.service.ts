@@ -46,6 +46,7 @@ export interface PricedCartLine {
   currency: string;
   quantity: number;
   lineTotal: number; // cents
+  buyUrl: string; // from the API, never stored
 }
 
 // Joins the cart to the current API products. All amounts are whole cents.
@@ -56,7 +57,7 @@ export function priceCart(lines: CartLine[], products: PublicProduct[]): { rows:
   for (const line of lines) {
     const product = bySlug.get(line.slug);
     if (!product) continue;
-    rows.push({ slug: line.slug, name: product.name, price: product.price, currency: product.currency, quantity: line.quantity, lineTotal: product.price * line.quantity });
+    rows.push({ slug: line.slug, name: product.name, price: product.price, currency: product.currency, quantity: line.quantity, lineTotal: product.price * line.quantity, buyUrl: product.buyUrl });
   }
   return { rows, total: rows.reduce((sum, row) => sum + row.lineTotal, 0) };
 }

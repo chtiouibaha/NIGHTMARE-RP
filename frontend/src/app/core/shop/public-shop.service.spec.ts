@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { API_URL } from '../config/api';
-import { PublicProduct, PublicShopService, safeHttpsUrl } from './public-shop.service';
+import { PublicProduct, PublicShopService, isPurchasable, safeHttpsUrl } from './public-shop.service';
 
 const product = (slug: string): PublicProduct => ({
   slug, name: `Product ${slug}`, category: 'Perks', description: 'A test product.',
@@ -82,6 +82,18 @@ describe('safeHttpsUrl', () => {
     expect(safeHttpsUrl('  https://img.example.com/a.png ')).toBe('https://img.example.com/a.png');
     for (const bad of ['', null, undefined, 'http://x.com', 'javascript:alert(1)', '//x.com', 'data:image/png;base64,xx']) {
       expect(safeHttpsUrl(bad)).toBe('');
+    }
+  });
+});
+
+describe('isPurchasable', () => {
+  it('accepts an https link with a host', () => {
+    expect(isPurchasable('https://store.example.com/vip')).toBe(true);
+  });
+
+  it('refuses http, javascript:, empty and host-less links', () => {
+    for (const bad of ['http://store.example.com/vip', 'javascript:alert(1)', '', '   ', null, undefined, 'https://', '//store.example.com']) {
+      expect(isPurchasable(bad)).toBe(false);
     }
   });
 });

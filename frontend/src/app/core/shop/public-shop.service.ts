@@ -25,6 +25,19 @@ export function safeHttpsUrl(url: string | null | undefined): string {
   return value.toLowerCase().startsWith('https://') ? value : '';
 }
 
+// An item can be bought only if its link is a real https URL with a host name.
+// http, javascript:, empty or a bare "https://" are not purchasable.
+export function isPurchasable(buyUrl: string | null | undefined): boolean {
+  const value = safeHttpsUrl(buyUrl);
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 // Public catalogue and product page, read from the real API (no login needed).
 @Injectable({ providedIn: 'root' })
 export class PublicShopService {

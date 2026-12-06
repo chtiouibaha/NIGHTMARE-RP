@@ -14,7 +14,7 @@ import { DEMO_MODE, REAL_ADMIN_PATHS, isRealAdminPath } from '../../core/config/
 import { SessionService } from '../../core/auth/session.service';
 import { API_URL } from '../../core/config/api';
 import { centsToDollars, dollarsToCents, formatPrice } from '../../core/shop/money';
-import { PublicShopService, safeHttpsUrl } from '../../core/shop/public-shop.service';
+import { PublicShopService, isPurchasable, safeHttpsUrl } from '../../core/shop/public-shop.service';
 import { CartService, priceCart } from '../../core/shop/cart.service';
 
 interface PublicArticle {
@@ -276,6 +276,7 @@ export class PortalPage {
   readonly publicShop = inject(PublicShopService);
   readonly formatPrice = formatPrice;
   readonly safeHttps = safeHttpsUrl;
+  readonly isPurchasable = isPurchasable;
   // Real cart: only { slug, quantity } in the browser; prices always come from the API.
   readonly cart = inject(CartService);
   readonly pricedCart = computed(() => priceCart(this.cart.lines(), this.publicShop.products()));
@@ -407,8 +408,8 @@ export class PortalPage {
       whitelist: ['Whitelist application', 'Become a citizen', 'Complete the application form. Your submission will be reviewed by our staff team.'],
       shop: ['City store', 'Support the community', 'Browse our products. Purchases happen on an external store.'],
       product: ['Product details', 'A closer look', 'Purchases happen on an external store.'],
-      cart: ['Shopping cart', 'Review your selection', 'Your cart is stored locally in this preview.'],
-      checkout: ['Checkout', 'Confirm your demo order', 'This is a sandbox-style interface preview. No payment will be collected.'],
+      cart: ['Shopping cart', 'Review your selection', 'Your cart is saved in this browser.'],
+      checkout: ['Checkout', 'Review your items', 'Payment is handled by the external store.'],
       settings: ['Account settings', 'Control your local preferences', 'Manage supported profile, appearance, language and notification preferences.'],
       notifications: ['Notifications', 'Stay up to date', 'Review local account, support, order and payment notifications.'],
       hub: ['Player hub', 'Your citizen dashboard', 'Sample account information shown for frontend evaluation only.'],
@@ -486,7 +487,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'applications') this.loadApplications();  if (data['page'] === 'players') this.loadPlayers(); if (data['page'] === 'admin') this.loadDashboard(); if (data['page'] === 'audit') this.loadAuditLogs(1); if (data['page'] === 'shop-admin') this.loadManageProducts(); if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts(); if (data['page'] === 'bans') { this.loadBans(); this.loadPlayers(); } if (data['page'] === 'news') this.loadPublicNews(); if (data['page'] === 'news-detail') this.loadPublicArticle(this.route.snapshot.paramMap.get('slug') || ''); if (data['page'] === 'announcements') { this.loadManageNews(); this.loadManageAnnouncements(); }});
     // Runs on the first visit and every time only the slug changes (product to product).
     this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
   }
