@@ -1,0 +1,13 @@
+{
+  // Type-checks the tests and src together without emitting anything (npm run typecheck).
+  // tsconfig.json (used by npm run build) still includes src only, so tests never reach dist.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "declaration": false
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.mts"]
+}
