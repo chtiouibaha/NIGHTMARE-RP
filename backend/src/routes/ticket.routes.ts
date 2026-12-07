@@ -7,6 +7,14 @@ import {
   getMyTickets,
   replyMyTicket
 } from "../controllers/ticket.controller.js";
+import {
+  assignStaffTicket,
+  closeStaffTicket,
+  getStaffTicketById,
+  getStaffTickets,
+  replyStaffTicket,
+  setStaffTicketStatus
+} from "../controllers/ticket-staff.controller.js";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireTrustedOrigin } from "../middleware/origin.middleware.js";
 import { requirePermission } from "../middleware/permission.middleware.js";
@@ -49,6 +57,56 @@ router.post(
   authenticate,
   requirePermission("Tickets", "Close"),
   closeMyTicketById
+);
+
+// Staff side: Tickets:Manage is the staff-queue gate (see every ticket), then each action needs
+// its own permission too. Staff never act on their own ticket (403, checked in the service).
+const manage = requirePermission("Tickets", "Manage");
+
+// The queue, with filters and 25 per page (Tickets:Manage).
+router.get("/manage", authenticate, manage, getStaffTickets);
+
+// One ticket with its messages and authors (Tickets:Manage).
+router.get("/manage/:id", authenticate, manage, getStaffTicketById);
+
+// Reply as staff (Tickets:Manage + Tickets:Reply).
+router.post(
+  "/manage/:id/replies",
+  requireTrustedOrigin,
+  authenticate,
+  manage,
+  requirePermission("Tickets", "Reply"),
+  replyStaffTicket
+);
+
+// Set open or answered; from closed this reopens the ticket (Tickets:Manage + Tickets:Change Status).
+router.patch(
+  "/manage/:id/status",
+  requireTrustedOrigin,
+  authenticate,
+  manage,
+  requirePermission("Tickets", "Change Status"),
+  setStaffTicketStatus
+);
+
+// Assign to a staff member, or null to unassign (Tickets:Manage + Tickets:Assign).
+router.patch(
+  "/manage/:id/assign",
+  requireTrustedOrigin,
+  authenticate,
+  manage,
+  requirePermission("Tickets", "Assign"),
+  assignStaffTicket
+);
+
+// Close as staff (Tickets:Manage + Tickets:Close).
+router.post(
+  "/manage/:id/close",
+  requireTrustedOrigin,
+  authenticate,
+  manage,
+  requirePermission("Tickets", "Close"),
+  closeStaffTicket
 );
 
 export default router;

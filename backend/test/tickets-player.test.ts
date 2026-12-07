@@ -44,13 +44,17 @@ describe("access", () => {
     expect(await Ticket.countDocuments()).toBe(0);
   });
 
-  it("answers 403 to roles without the Tickets permissions (Admin, Supervisor, Moderator by default)", async () => {
+  it("staff roles cannot open tickets in v1 (no Tickets:Create): 403; their own list is empty", async () => {
+    await create(player);
     for (const role of ["Admin", "Supervisor", "Moderator"] as const) {
       const staff = await createUser(role);
-      expect((await get(staff)).status).toBe(403);
       expect((await post(staff, MINE, valid)).status).toBe(403);
+      // Tickets:View only reaches your own tickets: the player's ticket is not in a staff member's list.
+      const list = await get(staff);
+      expect(list.status).toBe(200);
+      expect(list.body.tickets).toEqual([]);
     }
-    expect(await Ticket.countDocuments()).toBe(0);
+    expect(await Ticket.countDocuments()).toBe(1);
   });
 
   it("answers 403 for each action whose permission is denied to the player", async () => {

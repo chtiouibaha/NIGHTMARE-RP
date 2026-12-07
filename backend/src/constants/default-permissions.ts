@@ -30,7 +30,9 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionMap = {
     News: ["View"],
     Shop: ["View"],
     "Audit Logs": ["View"],
-    "Roles & Permissions": ["View"]
+    "Roles & Permissions": ["View"],
+    // Read-only staff ticket queue.
+    Tickets: ["View", "Manage"]
   },
 
   Supervisor: {
@@ -41,7 +43,8 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionMap = {
     Announcements: ["View", "Create", "Edit", "Delete", "Publish", "Manage"],
     News: ["View", "Create", "Edit", "Delete", "Publish", "Manage"],
     Shop: ["View"],
-    "Audit Logs": ["View"]
+    "Audit Logs": ["View"],
+    Tickets: ["View", "Reply", "Assign", "Change Status", "Close", "Manage"]
   },
 
   Moderator: {
@@ -50,7 +53,8 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionMap = {
     "Whitelist Applications": ["View"],
     Bans: ["View"],
     Shop: ["View"],
-    "Audit Logs": ["View"]
+    "Audit Logs": ["View"],
+    Tickets: ["View", "Reply", "Change Status", "Close", "Manage"]
   },
 
   "Whitelisted Citizen": {

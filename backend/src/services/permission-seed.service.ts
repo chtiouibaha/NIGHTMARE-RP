@@ -1,7 +1,8 @@
 import { Permission } from "../models/Permission.js";
 import {
   PERMISSION_MODULES,
-  PERMISSION_ACTIONS
+  PERMISSION_ACTIONS,
+  PERMISSION_DESCRIPTIONS
 } from "../constants/permissions.js";
 import { toPermissionKey } from "../utils/permission-key.js";
 
@@ -18,7 +19,7 @@ export const seedPermissions = async (): Promise<void> => {
           $setOnInsert: {
             key,
             name: `${module} - ${action}`,
-            description: `${action} permission for ${module}.`,
+            description: PERMISSION_DESCRIPTIONS[key] ?? `${action} permission for ${module}.`,
             module
           }
         },

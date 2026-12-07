@@ -16,7 +16,12 @@ export const AUDIT_ACTIONS = [
   "announcement.deleted",
   "shop.product_created",
   "shop.product_updated",
-  "shop.product_deleted"
+  "shop.product_deleted",
+  // Support tickets (staff only). Values hold statuses and staff names, never ticket text.
+  "ticket.status_changed",
+  "ticket.assigned",
+  "ticket.closed",
+  "ticket.reopened"
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -27,7 +32,8 @@ export const AUDIT_TARGETS = [
   "User",
   "NewsArticle",
   "Announcement",
-  "Product"
+  "Product",
+  "Ticket"
 ] as const;
 
 export type AuditTarget = (typeof AUDIT_TARGETS)[number];

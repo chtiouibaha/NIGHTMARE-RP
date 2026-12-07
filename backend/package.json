@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "migrate:ticket-permissions": "tsx src/scripts/migrate-ticket-permissions.ts"
   },
   "keywords": [],
   "type": "commonjs",
