@@ -1,7 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { NgIf } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { StaffPlayersService } from '../../../../core/admin/staff-players.service';
 import { SessionService } from '../../../../core/auth/session.service';
 import { API_URL } from '../../../../core/config/api';
@@ -74,14 +72,13 @@ export function filterDemoPlayers(
 @Component({
   selector: 'nr-players-page',
   standalone: true,
-  imports: [NgIf, ReactiveFormsModule],
+  imports: [],
   // Its own StaffPlayersService, so the list starts empty on every visit and loads here (as before).
   providers: [StaffPlayersService],
   templateUrl: './players-page.html',
   styleUrl: './players-page.scss'
 })
 export class PlayersPage {
-  private readonly fb = inject(FormBuilder);
   private readonly http = inject(HttpClient);
   private readonly language = inject(LanguageService);
   private readonly modal = inject(DemoModalService);
@@ -100,14 +97,10 @@ export class PlayersPage {
   readonly playerPageSize = 5;
   readonly playerLoading = signal(false);
   readonly selectedPlayer = signal<DemoPlayer | null>(null);
-  readonly playerEditMode = signal(false);
-  readonly playerEditError = signal('');
   readonly realPlayers = this.staffPlayers.players;
   readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
   readonly roleChoice = signal('');
   readonly isOwner = computed(() => this.session.user()?.role === 'Owner');
-  readonly canManagePlayers = computed(() => false);
-  readonly playerForm = this.fb.group({ name: ['', [Validators.required, Validators.minLength(2)]], characterName: [''], accountStatus: ['Active' as PlayerAccountStatus, Validators.required] });
 
   readonly playerRoles = computed(() => [...new Set(this.realPlayers().map(player => player.role))]);
   readonly filteredPlayers = computed(() => {
@@ -134,32 +127,8 @@ export class PlayersPage {
     this.playerSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' });
   }
   setPlayerPage(page: number): void { this.playerPage.set(Math.min(Math.max(page, 1), this.playerPageCount())); }
-  openPlayerDetails(player: DemoPlayer): void { this.roleChoice.set(''); this.selectedPlayer.set(player); this.playerEditMode.set(false); this.playerEditError.set(''); }
-  closePlayerDetails(): void { this.selectedPlayer.set(null); this.playerEditMode.set(false); this.playerEditError.set(''); }
-  openPlayerEdit(player: DemoPlayer): void {
-    if (!this.canManagePlayers()) return;
-    this.selectedPlayer.set(player);
-    this.playerEditError.set('');
-    this.playerForm.reset({ name: player.name, characterName: player.characterName ?? '', accountStatus: player.accountStatus });
-    this.playerEditMode.set(true);
-  }
-  closePlayerEdit(): void { this.playerEditMode.set(false); this.playerEditError.set(''); }
-  savePlayer(): void {
-    const player = this.selectedPlayer();
-    this.playerForm.markAllAsTouched();
-    if (!player || !this.canManagePlayers() || this.playerForm.invalid) return;
-    const changes = this.playerForm.getRawValue();
-    this.modal.open({ title: 'Save player changes', message: `Apply the changes to ${player.name}?`, tone: 'warning', confirmLabel: 'Save changes', onConfirm: () => {
-      if (!this.store.updatePlayer(player.id, { name: changes.name ?? '', characterName: changes.characterName ?? '', accountStatus: changes.accountStatus as PlayerAccountStatus })) {
-        this.playerEditError.set('The player changes could not be saved.');
-        return;
-      }
-      const updated = this.store.players().find(item => item.id === player.id) ?? null;
-      this.selectedPlayer.set(updated);
-      this.playerEditMode.set(false);
-      this.modal.open({ title: 'Player updated', message: 'The player information and audit event were saved locally.', tone: 'success' });
-    } });
-  }
+  openPlayerDetails(player: DemoPlayer): void { this.roleChoice.set(''); this.selectedPlayer.set(player); }
+  closePlayerDetails(): void { this.selectedPlayer.set(null); }
   playerHistory(player: DemoPlayer): PlayerHistoryEntry[] { return aggregatePlayerHistory(player, this.store.applications(), this.store.bans(), this.store.unbanRequests(), this.store.getVisibleAuditEvents()); }
   playerApplications(player: DemoPlayer): number { return this.store.applications().filter(application => application.playerId === player.id).length; }
   playerBans(player: DemoPlayer): DemoBan[] { return this.store.bans().filter(ban => ban.playerId === player.id); }
