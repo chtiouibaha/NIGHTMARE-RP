@@ -29,14 +29,6 @@
 .accordion-item .rule-index {color:var(--color-accent);font-weight:900}
 .accordion-item .plus {margin-left:auto;color:var(--color-accent);font-size:22px}
 .accordion-item .accordion-item p {padding:0 20px 20px 58px;margin:0;font-size:14px}
-.hub-grid {display:grid;grid-template-columns:0.75fr 1.5fr;gap:22px;align-items:start}
-.profile-card {text-align:center}
-.avatar {width:78px;height:78px;display:grid;place-items:center;margin:0 auto 18px;border-radius:50%;background:linear-gradient(145deg, #8b101c, #2b0b10);font-size:25px;font-weight:900}
-.profile-card h2 {margin:15px 0 4px}
-.profile-card > p {font-size:12px}
-.profile-meta {display:flex;justify-content:space-between;gap:10px;padding-top:14px;margin-top:14px;border-top:1px solid var(--color-border);font-size:11px;text-align:left}
-.profile-meta span {color:var(--color-text-muted)}
-.hub-main {display:grid;gap:20px}
 .id-cell {color:var(--color-accent);font-weight:800}
 .integration-grid {display:grid;grid-template-columns:repeat(3, 1fr);gap:18px}
 .integration-card h3 {margin:14px 0 10px;font-size:18px}
@@ -46,7 +38,7 @@
 :host-context([dir=rtl]) .page-hero h1 {letter-spacing:0}
 :host-context([dir=rtl]) .breadcrumbs {flex-direction:row-reverse}
 @media (max-width: 1000px) {.integration-grid {grid-template-columns:repeat(2, 1fr)}}
-@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .hub-grid {grid-template-columns:1fr} .tile-grid.three {grid-template-columns:1fr} .accordion-item p {padding-left:20px}}
+@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid {grid-template-columns:1fr} .tile-grid.three {grid-template-columns:1fr} .accordion-item p {padding-left:20px}}
 @media (max-width: 520px) {.integration-grid {grid-template-columns:1fr} .page-hero h1 {letter-spacing:-1px}}
 // Also in _portal-shared.scss. Kept here too so it still overrides the page rules above at this width (same order as before).
 @media (max-width: 520px) {.panel {padding:20px}}

@@ -216,7 +216,6 @@ export class DemoStore {
   readonly unbanRequests = signal<DemoUnbanRequest[]>(this.restoreUnbanRequests());
   readonly banHistory = signal<DemoBanHistoryRecord[]>(this.restoreBanHistory());
 
-  readonly whitelistStatus = signal<'Not submitted' | 'Pending review'>('Not submitted');
 
   constructor() {
     this.removeRetiredDemoData();

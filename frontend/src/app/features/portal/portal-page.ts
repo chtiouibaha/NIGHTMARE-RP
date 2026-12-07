@@ -22,6 +22,7 @@ import { ApplicationsPage } from './pages/applications/applications-page';
 import { ShopAdminPage } from './pages/shop-admin/shop-admin-page';
 import { NewsAdminPage } from './pages/news-admin/news-admin-page';
 import { PlayersPage } from './pages/players/players-page';
+import { HubPage } from './pages/hub/hub-page';
 import { BansPage } from './pages/bans/bans-page';
 import { ShopPage } from './pages/shop/shop-page';
 import { ProductPage } from './pages/shop/product-page';
@@ -62,7 +63,7 @@ export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage, CartPage, CheckoutPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage, CartPage, CheckoutPage, HubPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -179,7 +180,7 @@ export class PortalPage {
       checkout: ['Checkout', 'Review your items', 'Payment is handled by the external store.'],
       settings: ['Account settings', 'Control your local preferences', 'Manage supported profile, appearance, language and notification preferences.'],
       notifications: ['Notifications', 'Stay up to date', 'Review local account, support, order and payment notifications.'],
-      hub: ['Player hub', 'Your citizen dashboard', 'Sample account information shown for frontend evaluation only.'],
+      hub: ['Player hub', 'Your citizen dashboard', 'Your account, whitelist and ban standing.'],
       admin: ['Administration', 'Control center', 'Demo dashboard data. Administrative actions are not connected to a server.'],
       players: ['Player management', 'Citizens directory', 'Review sample player records and their current statuses.'],
       applications: ['Whitelist management', 'Review applications', 'Sample applications for demonstrating administrative workflows.'],
