@@ -28,6 +28,8 @@ import { ShopAdminPage } from './pages/shop-admin/shop-admin-page';
 import { NewsAdminPage } from './pages/news-admin/news-admin-page';
 import { PlayersPage } from './pages/players/players-page';
 import { BansPage } from './pages/bans/bans-page';
+import { ShopPage } from './pages/shop/shop-page';
+import { ProductPage } from './pages/shop/product-page';
 import { canManageNews } from '../../core/auth/news-permissions';
 import { RULES } from './content';
 
@@ -63,7 +65,7 @@ export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -84,7 +86,6 @@ export class PortalPage {
   // The URL path of this page, for example '/admin/audit' (two routes can share one page key).
   readonly currentPath = signal(this.routePath());
   readonly isRealAdminPage = computed(() => isRealAdminPath(this.currentPath()));
-  readonly slug = signal(this.route.snapshot.paramMap.get('slug') || '');
   readonly activeRule = signal(0);
   readonly searchTerm = signal('');
   readonly unbanSearch = signal('');
@@ -270,9 +271,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'shop') this.publicShop.loadProducts(products => this.cart.keepOnly(products.map(item => item.slug))); if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts();});
-    // Runs on the first visit and every time only the slug changes (product to product).
-    this.route.paramMap.subscribe(params => { this.slug.set(params.get('slug') || ''); if (this.page() === 'product') this.publicShop.loadProduct(this.slug()); });
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts();});
   }
 
   loadSettings(): void {
@@ -424,25 +423,10 @@ export class PortalPage {
 
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
 
-  // The real cart arrives in step 4. Nothing is added anywhere for now.
-  addToCart(slug: string): void {
-    if (this.cart.add(slug)) {
-      this.modal.open({ title: this.tr('Added to cart', 'تمت الإضافة إلى السلة'), message: this.tr('The item is in your cart.', 'المنتج في سلتك.'), tone: 'success' });
-    } else {
-      this.modal.open({ title: this.tr('Cart is full', 'السلة ممتلئة'), message: this.tr('Your cart can hold up to 50 different products. Remove one to add another.', 'يمكن أن تحتوي سلتك على 50 منتجًا مختلفًا كحد أقصى. احذف منتجًا لإضافة آخر.'), tone: 'warning' });
-    }
-  }
-
   // The cart is cleaned up ONLY after a successful product list; never while loading or on an error.
   loadCartProducts(): void {
     this.cartRemovedCount.set(0);
     this.publicShop.loadProducts(products => this.cartRemovedCount.set(this.cart.keepOnly(products.map(item => item.slug))));
-  }
-
-  productImageFailed(event: Event): void {
-    const image = event.target as HTMLImageElement;
-    image.hidden = true;
-    image.parentElement?.classList.add('image-fallback-visible');
   }
 
   editNews(id: string): void {

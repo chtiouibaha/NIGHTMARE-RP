@@ -1,0 +1,10 @@
+@switch (publicShop.productState()) {
+  @case ('loading') { <div class="empty-state panel"><p>{{ tr('Loading product…', 'جارٍ تحميل المنتج…') }}</p></div> }
+  @case ('not-found') { <div class="empty-state panel"><h2>{{ tr('Product not found', 'المنتج غير موجود') }}</h2><p>{{ tr('This product does not exist or is no longer available.', 'هذا المنتج غير موجود أو لم يعد متاحًا.') }}</p><a routerLink="/shop" class="btn btn-primary">{{ tr('Back to store', 'العودة للمتجر') }}</a></div> }
+  @case ('error') { <div class="empty-state panel"><h2>{{ tr('Could not load the product', 'تعذر تحميل المنتج') }}</h2><p>{{ tr('Check your connection and try again.', 'تحقق من اتصالك وحاول مرة أخرى.') }}</p><button class="btn btn-primary" type="button" (click)="publicShop.loadProduct(slug())">{{ tr('Retry', 'إعادة المحاولة') }}</button></div> }
+  @default {
+    @if (publicShop.product(); as item) {
+      <div class="product-detail panel"><div class="product-detail__art"><span>{{ item.category }}</span>@if (safeHttps(item.image)) {<img [src]="safeHttps(item.image)" [alt]="item.name" (error)="productImageFailed($event)">}<strong class="product-fallback">{{ item.name.slice(0,1) }}</strong>@if (item.badge) {<em>{{ item.badge }}</em>}</div><div class="product-detail__info"><span class="eyebrow">{{ item.category }}</span><h2>{{ item.name }}</h2><p>{{ item.description }}</p><strong class="detail-price">{{ formatPrice(item.price, item.currency) }}</strong>@if (safeHttps(item.buyUrl)) {<a class="btn btn-primary" [href]="safeHttps(item.buyUrl)" target="_blank" rel="noopener noreferrer">{{ tr('Buy on the external store', 'الشراء من المتجر الخارجي') }}</a>} @else {<p class="fine-print">{{ tr('Not available for purchase yet.', 'غير متاح للشراء بعد.') }}</p>}<button class="btn btn-outline" type="button" (click)="addToCart(item.slug)">{{ tr('Add to cart', 'أضف إلى السلة') }}</button><a routerLink="/shop" class="text-link">{{ tr('Back to store', 'العودة للمتجر') }}</a></div></div>
+    }
+  }
+}
