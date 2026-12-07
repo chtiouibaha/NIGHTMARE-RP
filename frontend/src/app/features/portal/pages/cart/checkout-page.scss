@@ -1,0 +1,4 @@
+// Styles used only by the checkout page (/checkout). The cart layout styles are shared and live in src/styles/_portal-shared.scss.
+:host {display:block}
+.checkout-buy {margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:220px;text-align:right}
+.checkout-buy small {margin:0}

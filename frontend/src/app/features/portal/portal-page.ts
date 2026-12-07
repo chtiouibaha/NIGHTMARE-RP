@@ -30,6 +30,8 @@ import { PlayersPage } from './pages/players/players-page';
 import { BansPage } from './pages/bans/bans-page';
 import { ShopPage } from './pages/shop/shop-page';
 import { ProductPage } from './pages/shop/product-page';
+import { CartPage } from './pages/cart/cart-page';
+import { CheckoutPage } from './pages/cart/checkout-page';
 import { canManageNews } from '../../core/auth/news-permissions';
 import { RULES } from './content';
 
@@ -65,7 +67,7 @@ export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage, CartPage, CheckoutPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -130,16 +132,8 @@ export class PortalPage {
   });
   readonly settingsSaved = signal(false);
 
-  // Public shop pages read the real API (see core/shop/public-shop.service.ts).
-  readonly publicShop = inject(PublicShopService);
-  readonly formatPrice = formatPrice;
-  readonly safeHttps = safeHttpsUrl;
-  readonly isPurchasable = isPurchasable;
-  // Real cart: only { slug, quantity } in the browser; prices always come from the API.
+  // Real cart: only { slug, quantity } in the browser. PortalPage shows its count in the header.
   readonly cart = inject(CartService);
-  readonly pricedCart = computed(() => priceCart(this.cart.lines(), this.publicShop.products()));
-  // How many lines the last successful load removed (deleted or hidden products).
-  readonly cartRemovedCount = signal(0);
 
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
 
@@ -271,7 +265,7 @@ export class PortalPage {
   });
 
   constructor() {
-    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings();  if (data['page'] === 'cart' || data['page'] === 'checkout') this.loadCartProducts();});
+    this.route.data.subscribe(data => { this.page.set((data['page'] as PageKey) || 'concept'); this.currentPath.set(this.routePath()); this.ticketMode.set((data['ticketMode'] as 'player' | 'staff') || 'player'); if (data['page'] === 'settings') this.loadSettings(); });
   }
 
   loadSettings(): void {
@@ -422,12 +416,6 @@ export class PortalPage {
   }
 
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
-
-  // The cart is cleaned up ONLY after a successful product list; never while loading or on an error.
-  loadCartProducts(): void {
-    this.cartRemovedCount.set(0);
-    this.publicShop.loadProducts(products => this.cartRemovedCount.set(this.cart.keepOnly(products.map(item => item.slug))));
-  }
 
   editNews(id: string): void {
     if (!this.store.updateNewsArticle(id, { description: 'Updated locally by an authorized staff member.' })) {

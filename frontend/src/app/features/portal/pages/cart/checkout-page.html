@@ -1,0 +1,14 @@
+@if (cartRemovedCount()) {
+  <p class="fine-print">{{ tr('Some items are no longer available and were removed from your cart.', 'بعض المنتجات لم تعد متاحة وتمت إزالتها من سلتك.') }}</p>
+}
+@if (!cart.lines().length) {
+  <div class="empty-state panel"><div class="empty-icon">＋</div><h2>{{ tr('Your cart is empty', 'سلتك فارغة') }}</h2><p>{{ tr('Add something to your cart before checking out.', 'أضف منتجًا إلى سلتك قبل الدفع.') }}</p><a routerLink="/shop" class="btn btn-primary">{{ tr('Browse store', 'تصفح المتجر') }}</a></div>
+} @else {
+  @switch (publicShop.listState()) {
+    @case ('loading') { <div class="empty-state panel"><p>{{ tr('Loading your cart…', 'جارٍ تحميل سلتك…') }}</p></div> }
+    @case ('error') { <div class="empty-state panel"><h2>{{ tr('Could not load prices', 'تعذر تحميل الأسعار') }}</h2><p>{{ tr('Your cart is safe. Check your connection and try again.', 'سلتك محفوظة. تحقق من اتصالك وحاول مرة أخرى.') }}</p><button class="btn btn-primary" type="button" (click)="loadCartProducts()">{{ tr('Retry', 'إعادة المحاولة') }}</button></div> }
+    @default {
+      <div class="cart-layout"><div class="panel cart-items">@for (row of pricedCart().rows; track row.slug) {<div class="cart-row"><div class="cart-symbol">{{ row.name.slice(0,1) }}</div><div class="cart-product"><strong>{{ row.name }} × {{ row.quantity }}</strong><span>{{ formatPrice(row.lineTotal, row.currency) }}</span></div><div class="checkout-buy">@if (isPurchasable(row.buyUrl)) {<a class="btn btn-primary" [href]="safeHttps(row.buyUrl)" target="_blank" rel="noopener noreferrer">{{ tr('Buy', 'شراء') }}</a>@if (row.quantity > 1) {<small class="fine-print">{{ tr('You chose × ' + row.quantity + ': select this quantity on the store.', 'اخترت × ' + row.quantity + ': حدد هذه الكمية في المتجر.') }}</small>}} @else {<span class="fine-print">{{ tr('Not available for purchase yet', 'غير متاح للشراء بعد') }}</span>}</div></div>}</div><aside class="panel summary-card"><h2>{{ tr('Order summary', 'ملخص الطلب') }}</h2><hr><div class="total"><span>{{ tr('Total', 'الإجمالي') }}</span><strong>{{ formatPrice(pricedCart().total, 'USD') }}</strong></div><p class="fine-print">{{ tr('Final price is confirmed on the external store.', 'يتم تأكيد السعر النهائي على المتجر الخارجي.') }}</p><p class="fine-print">{{ tr('Payment is handled by the external store. Your cart is not sent to our server.', 'تتم معالجة الدفع على المتجر الخارجي. لا يتم إرسال سلتك إلى خادمنا.') }}</p></aside></div>
+    }
+  }
+}
