@@ -90,8 +90,8 @@ describe('NewsAdminPage', () => {
     const request = http.expectOne(`${API_URL}/news/n1`);
     expect(request.request.method).toBe('PATCH');
     expect(request.request.body.status).toBe('draft');
-    request.flush({ message: 'Slug already used.' }, { status: 409, statusText: 'Conflict' });
-    expect(lastModal()).toEqual({ title: 'Article not saved', message: 'Slug already used.', tone: 'warning' });
+    request.flush({ success: false, message: 'You do not have permission to change published articles.' }, { status: 403, statusText: 'Forbidden' });
+    expect(lastModal()).toEqual({ title: 'Article not saved', message: 'You do not have permission to change published articles.', tone: 'warning' });
   });
 
   it('sends nothing for an incomplete article', () => {
@@ -135,8 +135,8 @@ describe('NewsAdminPage', () => {
     page.saveAnnouncement();
     const edited = http.expectOne(`${API_URL}/announcements/a1`);
     expect(edited.request.method).toBe('PATCH');
-    edited.flush({ message: 'End date is before start date.' }, { status: 400, statusText: 'Bad Request' });
-    expect(lastModal()).toEqual({ title: 'Announcement not saved', message: 'End date is before start date.', tone: 'warning' });
+    edited.flush({ success: false, message: 'Title (3-100) and message (5-500) are required. Dates must be valid and the end date cannot be before the start date.' }, { status: 400, statusText: 'Bad Request' });
+    expect(lastModal()).toEqual({ title: 'Announcement not saved', message: 'Title (3-100) and message (5-500) are required. Dates must be valid and the end date cannot be before the start date.', tone: 'warning' });
   });
 
   it('deletes an announcement only after the confirmation, then reloads', () => {
@@ -209,9 +209,9 @@ describe('NewsAdminPage', () => {
     page.saveAnnouncement();
     page.saveAnnouncement();
     expect(page.sending()).toBe(true);
-    http.expectOne(`${API_URL}/announcements/a1`).flush({ success: false, message: 'The end date must be after the start date.' }, { status: 400, statusText: 'Bad Request' });
+    http.expectOne(`${API_URL}/announcements/a1`).flush({ success: false, message: 'Title (3-100) and message (5-500) are required. Dates must be valid and the end date cannot be before the start date.' }, { status: 400, statusText: 'Bad Request' });
     expect(page.sending()).toBe(false);
-    expect(lastModal()).toEqual({ title: 'Announcement not saved', message: 'The end date must be after the start date.', tone: 'warning' });
+    expect(lastModal()).toEqual({ title: 'Announcement not saved', message: 'Title (3-100) and message (5-500) are required. Dates must be valid and the end date cannot be before the start date.', tone: 'warning' });
   });
 
   it('deletes an announcement once only: a second click while the request is in flight sends nothing', () => {

@@ -144,8 +144,8 @@ describe('BansPage', () => {
     expect(lastModal()).toEqual({ title: 'Ban lifted', message: 'Alex Morgan can log in again.', tone: 'success' });
     page.liftBan(active);
     lastModal().onConfirm!();
-    http.expectOne(`${BANS}/b1/lift`).flush({ message: 'Ban is not active.' }, { status: 400, statusText: 'Bad Request' });
-    expect(lastModal()).toEqual({ title: 'Ban not lifted', message: 'Ban is not active.', tone: 'warning' });
+    http.expectOne(`${BANS}/b1/lift`).flush({ success: false, message: 'No active ban found.' }, { status: 404, statusText: 'Not Found' });
+    expect(lastModal()).toEqual({ title: 'Ban not lifted', message: 'No active ban found.', tone: 'warning' });
   });
 
   it('does not lift a ban that is not active', () => {

@@ -79,8 +79,8 @@ describe('ShopAdminPage', () => {
     const request = http.expectOne(`${API_URL}/shop/p1`);
     expect(request.request.method).toBe('PATCH');
     expect(request.request.body.price).toBe(2000);
-    request.flush({ message: 'Name already used.' }, { status: 400, statusText: 'Bad Request' });
-    expect(lastModal()).toEqual({ title: 'Product not saved', message: 'Name already used.', tone: 'warning' });
+    request.flush({ success: false, message: 'Product not found.' }, { status: 404, statusText: 'Not Found' });
+    expect(lastModal()).toEqual({ title: 'Product not saved', message: 'Product not found.', tone: 'warning' });
     expect(page.editingProductId()).toBe('p1');
   });
 
@@ -134,9 +134,9 @@ describe('ShopAdminPage', () => {
     const calls = open.mock.calls.length;
     page.requestDeleteProduct(product); // one write at a time on this page
     expect(open.mock.calls.length).toBe(calls);
-    http.expectOne(`${API_URL}/shop`).flush({ success: false, message: 'Product not found.' }, { status: 404, statusText: 'Not Found' });
+    http.expectOne(`${API_URL}/shop`).flush({ success: false, message: 'You do not have permission to perform this action' }, { status: 403, statusText: 'Forbidden' });
     expect(page.sending()).toBe(false);
-    expect(lastModal()).toEqual({ title: 'Product not saved', message: 'Product not found.', tone: 'warning' });
+    expect(lastModal()).toEqual({ title: 'Product not saved', message: 'You do not have permission to perform this action', tone: 'warning' });
   });
 
   it('deletes a product once only: a second click while the request is in flight sends nothing', () => {

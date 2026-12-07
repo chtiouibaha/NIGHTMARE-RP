@@ -150,8 +150,8 @@ describe('PlayersPage', () => {
     page.roleChoice.set('Admin');
     page.changePlayerRole(find(page, 'p2'));
     lastModal().onConfirm!();
-    http.expectOne(`${API_URL}/players/p2/role`).flush({ message: 'You cannot change this role.' }, { status: 403, statusText: 'Forbidden' });
-    expect(lastModal()).toEqual({ title: 'Role not changed', message: 'You cannot change this role.', tone: 'warning' });
+    http.expectOne(`${API_URL}/players/p2/role`).flush({ success: false, message: 'Only the Owner can change roles.' }, { status: 403, statusText: 'Forbidden' });
+    expect(lastModal()).toEqual({ title: 'Role not changed', message: 'Only the Owner can change roles.', tone: 'warning' });
   });
 
   it('hides the role form from a non-Owner and sends nothing', () => {

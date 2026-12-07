@@ -92,8 +92,8 @@ describe('ApplicationsPage', () => {
     lastModal().onConfirm!();
     const decision = http.expectOne(`${LIST}/a1/reject`);
     expect(decision.request.body).toEqual({ notes: 'Answers too short.' });
-    decision.flush({ message: 'Application already reviewed.' }, { status: 409, statusText: 'Conflict' });
-    expect(lastModal()).toEqual({ title: 'Decision not saved', message: 'Application already reviewed.', tone: 'warning' });
+    decision.flush({ success: false, message: 'No pending application found.' }, { status: 404, statusText: 'Not Found' });
+    expect(lastModal()).toEqual({ title: 'Decision not saved', message: 'No pending application found.', tone: 'warning' });
   });
 
   it('gives Admin and Moderator read-only access: no decision buttons and no request', () => {
