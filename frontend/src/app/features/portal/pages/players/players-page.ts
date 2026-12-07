@@ -8,6 +8,7 @@ import { API_URL } from '../../../../core/config/api';
 import { DemoApplication, DemoAuditEvent, DemoBan, DemoPlayer, DemoStore, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../../../core/data/demo-store';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
+import { sendOnce } from '../../../../core/ui/send-once';
 
 type PlayerSortKey = 'name' | 'registeredAt' | 'lastActivity';
 
@@ -89,6 +90,8 @@ export class PlayersPage {
   readonly session = inject(SessionService);
 
   readonly playerSearch = signal('');
+  // True while a write (save, delete, decision) is in flight: a second click sends nothing.
+  readonly sending = signal(false);
   readonly playerWhitelistFilter = signal<'all' | PlayerWhitelistStatus>('all');
   readonly playerStatusFilter = signal<'all' | PlayerAccountStatus>('all');
   readonly playerRoleFilter = signal('all');
@@ -174,6 +177,7 @@ export class PlayersPage {
   }
 
   changePlayerRole(player: DemoPlayer): void {
+    if (this.sending()) return; // a write from this page is still in flight
     const role = this.roleChoice();
     if (!this.canChangeRole(player) || !role || role === player.role) return;
 
@@ -182,17 +186,15 @@ export class PlayersPage {
       message: `Change ${player.name}'s role from ${player.role} to ${role}?`,
       tone: 'warning',
       confirmLabel: 'Change role',
-      onConfirm: () => this.http
-        .patch(`${API_URL}/players/${player.id}/role`, { role }, { withCredentials: true })
-        .subscribe({
-          next: () => {
-            this.selectedPlayer.set(null);
-            this.roleChoice.set('');
-            this.staffPlayers.load();
-            this.modal.open({ title: 'Role changed', message: `${player.name} is now ${role}.`, tone: 'success' });
-          },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
+      onConfirm: () => sendOnce(this.sending, () => this.http.patch(`${API_URL}/players/${player.id}/role`, { role }, { withCredentials: true }), {
+        next: () => {
+          this.selectedPlayer.set(null);
+          this.roleChoice.set('');
+          this.staffPlayers.load();
+          this.modal.open({ title: 'Role changed', message: `${player.name} is now ${role}.`, tone: 'success' });
+        },
+        error: (error: HttpErrorResponse) => this.modal.open({ title: 'Role not changed', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+      })
     });
   }
 }

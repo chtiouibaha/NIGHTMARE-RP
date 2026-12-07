@@ -5,6 +5,7 @@ import { API_URL } from '../../../../core/config/api';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { centsToDollars, dollarsToCents } from '../../../../core/shop/money';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
+import { sendOnce } from '../../../../core/ui/send-once';
 
 // A product as GET /api/shop/manage returns it (price in cents).
 interface ManagedProduct { id: string; slug: string; name: string; category: string; description: string; price: number; currency: string; badge: string; image: string; buyUrl: string; active: boolean; createdBy: string | null; }
@@ -29,6 +30,8 @@ export class ShopAdminPage {
   private readonly modal = inject(DemoModalService);
 
   readonly realProducts = signal<ManagedProduct[]>([]);
+  // True while a write (save, delete, decision) is in flight: a second click sends nothing.
+  readonly sending = signal(false);
   readonly shopCan = signal<ShopPermissions>({ create: false, edit: false, delete: false });
   // 'new' while creating, a product id while editing, null when the form is closed.
   readonly editingProductId = signal<string | null>(null);
@@ -92,7 +95,7 @@ export class ShopAdminPage {
     const request = editing === 'new'
       ? this.http.post(`${API_URL}/shop`, body, { withCredentials: true })
       : this.http.patch(`${API_URL}/shop/${editing}`, body, { withCredentials: true });
-    request.subscribe({
+    sendOnce(this.sending, () => request, {
       next: () => {
         this.closeProductEditor();
         this.loadManageProducts();
@@ -103,18 +106,17 @@ export class ShopAdminPage {
   }
 
   requestDeleteProduct(product: ManagedProduct): void {
+    if (this.sending()) return; // a write from this page is still in flight
     if (!this.shopCan().delete) return;
     this.modal.open({
       title: 'Delete product',
       message: `Delete “${product.name}”? This cannot be undone.`,
       tone: 'warning',
       confirmLabel: 'Delete',
-      onConfirm: () => this.http
-        .delete(`${API_URL}/shop/${product.id}`, { withCredentials: true })
-        .subscribe({
-          next: () => { this.closeProductEditor(); this.loadManageProducts(); this.modal.open({ title: 'Product deleted', message: 'The product was deleted.', tone: 'success' }); },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Product not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
+      onConfirm: () => sendOnce(this.sending, () => this.http.delete(`${API_URL}/shop/${product.id}`, { withCredentials: true }), {
+        next: () => { this.closeProductEditor(); this.loadManageProducts(); this.modal.open({ title: 'Product deleted', message: 'The product was deleted.', tone: 'success' }); },
+        error: (error: HttpErrorResponse) => this.modal.open({ title: 'Product not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+      })
     });
   }
 }

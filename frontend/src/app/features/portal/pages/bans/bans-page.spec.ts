@@ -111,8 +111,8 @@ describe('BansPage', () => {
     lastModal().onConfirm!();
     const request = http.expectOne(request => request.method === 'POST' && request.url === BANS);
     expect(request.request.body).toEqual({ playerId: 'p2', reason: 'Fail RP again', type: 'permanent' });
-    request.flush({ message: 'This player is already banned.' }, { status: 409, statusText: 'Conflict' });
-    expect(lastModal()).toEqual({ title: 'Ban not created', message: 'This player is already banned.', tone: 'warning' });
+    request.flush({ message: 'This player already has an active ban.' }, { status: 409, statusText: 'Conflict' });
+    expect(lastModal()).toEqual({ title: 'Ban not created', message: 'This player already has an active ban.', tone: 'warning' });
   });
 
   it('sends nothing without a player or with a reason under 5 characters', () => {
@@ -180,5 +180,38 @@ describe('BansPage', () => {
     page.setBanTypeFilter('all');
     page.setBanStatusFilter('Lifted');
     expect(page.filteredBans().map(ban => ban.id)).toEqual(['b2']);
+  });
+
+  it('sends one ban only: a second click on Ban player while the request is in flight sends nothing', () => {
+    const page = create('Owner').componentInstance;
+    fillForm(page, 'permanent');
+    page.submitBan();
+    const confirm = lastModal().onConfirm!;
+    confirm();
+    expect(page.sending()).toBe(true);
+    const calls = open.mock.calls.length;
+    page.submitBan(); // the Ban player button again: no new confirmation
+    confirm(); // the same confirmation again
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(request => request.method === 'POST' && request.url === BANS).flush({ success: false, message: 'This player already has an active ban.' }, { status: 409, statusText: 'Conflict' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Ban not created', message: 'This player already has an active ban.', tone: 'warning' });
+    page.submitBan(); // free again after the error: the user can retry
+    expect(lastModal().confirmLabel).toBe('Ban player');
+  });
+
+  it('lifts once only: a second click on Lift ban while the request is in flight sends nothing', () => {
+    const page = create('Owner').componentInstance;
+    const active = page.realBans()[0];
+    page.liftBan(active);
+    const confirm = lastModal().onConfirm!;
+    confirm();
+    const calls = open.mock.calls.length;
+    page.liftBan(active);
+    confirm();
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${BANS}/b1/lift`).flush({ success: false, message: 'No active ban found.' }, { status: 404, statusText: 'Not Found' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Ban not lifted', message: 'No active ban found.', tone: 'warning' });
   });
 });

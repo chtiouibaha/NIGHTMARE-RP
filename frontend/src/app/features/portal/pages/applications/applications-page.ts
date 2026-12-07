@@ -5,6 +5,7 @@ import { SessionService } from '../../../../core/auth/session.service';
 import { API_URL } from '../../../../core/config/api';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
+import { sendOnce } from '../../../../core/ui/send-once';
 
 // Whitelist applications (/admin/applications). Moved out of PortalPage; same requests, same template and styles.
 // canManageApplications only hides the buttons: the backend checks the permission on every decision.
@@ -21,6 +22,8 @@ export class ApplicationsPage {
   readonly session = inject(SessionService);
 
   readonly applicationSearch = signal('');
+  // True while a write (save, delete, decision) is in flight: a second click sends nothing.
+  readonly sending = signal(false);
   readonly applicationStatusFilter = signal<'all' | DemoApplication['status']>('all');
   readonly selectedApplication = signal<DemoApplication | null>(null);
   readonly realApplications = signal<DemoApplication[]>([]);
@@ -48,6 +51,7 @@ export class ApplicationsPage {
   setApplicationReviewReason(value: string): void { this.applicationReviewReason.set(value); }
 
   requestApplicationDecision(application: DemoApplication, decision: 'Approved' | 'Rejected'): void {
+    if (this.sending()) return; // a write from this page is still in flight
     if (!this.canManageApplications()) return;
     const reason = this.applicationReviewReason().trim();
     if (decision === 'Rejected' && !reason) {
@@ -92,16 +96,14 @@ export class ApplicationsPage {
   private commitApplicationDecision(id: string, decision: 'Approved' | 'Rejected', notes: string): void {
     const action = decision === 'Approved' ? 'approve' : 'reject';
 
-    this.http
-      .post(`${API_URL}/whitelist/applications/${id}/${action}`, { notes }, { withCredentials: true })
-      .subscribe({
-        next: () => {
-          this.closeApplicationDetails();
-          this.loadApplications();
-          this.session.load();
-          this.modal.open({ title: `Application ${decision.toLowerCase()}`, message: 'The decision was saved.', tone: 'success' });
-        },
-        error: (error: HttpErrorResponse) => this.modal.open({ title: 'Decision not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-      });
+    sendOnce(this.sending, () => this.http.post(`${API_URL}/whitelist/applications/${id}/${action}`, { notes }, { withCredentials: true }), {
+      next: () => {
+        this.closeApplicationDetails();
+        this.loadApplications();
+        this.session.load();
+        this.modal.open({ title: `Application ${decision.toLowerCase()}`, message: 'The decision was saved.', tone: 'success' });
+      },
+      error: (error: HttpErrorResponse) => this.modal.open({ title: 'Decision not saved', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+    });
   }
 }

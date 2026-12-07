@@ -115,4 +115,38 @@ describe('ApplicationsPage', () => {
     const buttons = [...fixture.nativeElement.querySelectorAll('.application-actions button')] as HTMLButtonElement[];
     expect(buttons.map(button => button.disabled)).toEqual([true, true]);
   });
+
+  it('sends one decision only: a second click while the request is in flight sends nothing', () => {
+    const page = create('Owner').componentInstance;
+    const application = page.realApplications()[0];
+    page.openApplicationDetails(application);
+    page.requestApplicationDecision(application, 'Approved');
+    const confirm = lastModal().onConfirm!;
+    confirm();
+    expect(page.sending()).toBe(true);
+    const calls = open.mock.calls.length;
+    page.requestApplicationDecision(application, 'Approved'); // the Approve button again: no new confirmation
+    confirm(); // the same confirmation again
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${LIST}/a1/approve`).flush({ message: 'Review notes are required to reject (1000 characters maximum).' }, { status: 400, statusText: 'Bad Request' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Decision not saved', message: 'Review notes are required to reject (1000 characters maximum).', tone: 'warning' });
+  });
+
+  it('shows the real backend answer to a second decision on an application that was already decided', () => {
+    const page = create('Owner').componentInstance;
+    const application = page.realApplications()[0];
+    page.requestApplicationDecision(application, 'Approved');
+    lastModal().onConfirm!();
+    http.expectOne(`${LIST}/a1/approve`).flush({ success: true, status: 'approved' });
+    http.expectOne(LIST).flush({ applications: [item('a1', 'approved')] });
+    http.expectOne(`${API_URL}/auth/me`).flush({ user: { id: 'staff-1', username: 'staff', displayName: 'Staff', role: 'Owner', accountStatus: 'active', whitelistStatus: 'approved' } });
+    expect(page.sending()).toBe(false); // free again after a success
+    page.setApplicationReviewReason('Too late.');
+    page.requestApplicationDecision(application, 'Rejected'); // a stale copy, as when another staff member was faster
+    lastModal().onConfirm!();
+    // The backend only changes a pending application (review.service.ts); otherwise the controller answers 404.
+    http.expectOne(`${LIST}/a1/reject`).flush({ success: false, message: 'No pending application found.' }, { status: 404, statusText: 'Not Found' });
+    expect(lastModal()).toEqual({ title: 'Decision not saved', message: 'No pending application found.', tone: 'warning' });
+  });
 });

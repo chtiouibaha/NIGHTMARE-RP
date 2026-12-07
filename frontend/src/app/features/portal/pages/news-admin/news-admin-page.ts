@@ -8,6 +8,7 @@ import { API_URL } from '../../../../core/config/api';
 import { DemoAnnouncement, DemoNewsArticle } from '../../../../core/data/demo-store';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
+import { sendOnce } from '../../../../core/ui/send-once';
 import { PublicArticle } from '../news/public-article';
 
 // News and homepage announcements admin (/admin/announcements). Moved out of PortalPage; same requests, same template and styles.
@@ -29,6 +30,8 @@ export class NewsAdminPage {
 
   readonly canManageNews = computed(() => canManageNews(this.session.user()?.role));
   readonly realNews = signal<DemoNewsArticle[]>([]);
+  // True while a write (save, delete, decision) is in flight: a second click sends nothing.
+  readonly sending = signal(false);
   readonly realAnnouncements = signal<DemoAnnouncement[]>([]);
   readonly selectedNews = signal<DemoNewsArticle | null>(null);
   readonly newsEditorMode = signal<'create' | 'edit'>('create');
@@ -68,7 +71,7 @@ export class NewsAdminPage {
     const request = editing
       ? this.http.patch(`${API_URL}/news/${editing}`, body, { withCredentials: true })
       : this.http.post(`${API_URL}/news`, body, { withCredentials: true });
-    request.subscribe({
+    sendOnce(this.sending, () => request, {
       next: () => {
         this.closeNewsEditor();
         this.loadManageNews();
@@ -78,18 +81,17 @@ export class NewsAdminPage {
     });
   }
   requestDeleteNews(article: DemoNewsArticle): void {
+    if (this.sending()) return; // a write from this page is still in flight
     if (!this.canManageNews()) return;
     this.modal.open({
       title: 'Delete news article',
       message: `Delete “${article.title}”? This cannot be undone.`,
       tone: 'warning',
       confirmLabel: 'Delete',
-      onConfirm: () => this.http
-        .delete(`${API_URL}/news/${article.id}`, { withCredentials: true })
-        .subscribe({
-          next: () => { this.loadManageNews(); this.modal.open({ title: 'Article deleted', message: 'The article was deleted.', tone: 'success' }); },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Article not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
+      onConfirm: () => sendOnce(this.sending, () => this.http.delete(`${API_URL}/news/${article.id}`, { withCredentials: true }), {
+        next: () => { this.loadManageNews(); this.modal.open({ title: 'Article deleted', message: 'The article was deleted.', tone: 'success' }); },
+        error: (error: HttpErrorResponse) => this.modal.open({ title: 'Article not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+      })
     });
   }
   openAnnouncementEditor(announcement?: DemoAnnouncement): void {
@@ -106,7 +108,7 @@ export class NewsAdminPage {
     const request = id && id !== 'new'
       ? this.http.patch(`${API_URL}/announcements/${id}`, body, { withCredentials: true })
       : this.http.post(`${API_URL}/announcements`, body, { withCredentials: true });
-    request.subscribe({
+    sendOnce(this.sending, () => request, {
       next: () => {
         this.closeAnnouncementEditor();
         this.loadManageAnnouncements();
@@ -116,18 +118,17 @@ export class NewsAdminPage {
     });
   }
   requestDeleteAnnouncement(announcement: DemoAnnouncement): void {
+    if (this.sending()) return; // a write from this page is still in flight
     if (!this.canManageNews()) return;
     this.modal.open({
       title: 'Delete announcement',
       message: `Delete “${announcement.title}”? This cannot be undone.`,
       tone: 'warning',
       confirmLabel: 'Delete',
-      onConfirm: () => this.http
-        .delete(`${API_URL}/announcements/${announcement.id}`, { withCredentials: true })
-        .subscribe({
-          next: () => { this.loadManageAnnouncements(); this.modal.open({ title: 'Announcement deleted', message: 'The announcement was deleted.', tone: 'success' }); },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Announcement not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
+      onConfirm: () => sendOnce(this.sending, () => this.http.delete(`${API_URL}/announcements/${announcement.id}`, { withCredentials: true }), {
+        next: () => { this.loadManageAnnouncements(); this.modal.open({ title: 'Announcement deleted', message: 'The announcement was deleted.', tone: 'success' }); },
+        error: (error: HttpErrorResponse) => this.modal.open({ title: 'Announcement not deleted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+      })
     });
   }
 

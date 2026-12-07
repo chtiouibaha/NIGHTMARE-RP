@@ -166,4 +166,62 @@ describe('NewsAdminPage', () => {
     http.expectNone(`${API_URL}/news`);
     http.expectNone(`${API_URL}/announcements/a1`);
   });
+
+  it('saves an article once only: a second click while the request is in flight sends nothing, and the user can retry after an error', () => {
+    const page = create('Owner').componentInstance;
+    page.openNewsEditor();
+    page.newsForm.setValue(newsForm);
+    page.saveNews();
+    page.saveNews();
+    expect(page.sending()).toBe(true);
+    const calls = open.mock.calls.length;
+    page.requestDeleteAnnouncement(announcement); // one write at a time on this page
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${API_URL}/news`).flush({ success: false, message: 'You do not have permission to publish articles.' }, { status: 403, statusText: 'Forbidden' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Article not saved', message: 'You do not have permission to publish articles.', tone: 'warning' });
+    page.saveNews();
+    http.expectOne(`${API_URL}/news`).flush({}, { status: 201, statusText: 'Created' });
+    http.expectOne(NEWS).flush({ articles: [article] });
+    expect(lastModal().title).toBe('News article saved');
+  });
+
+  it('deletes an article once only: a second click while the request is in flight sends nothing', () => {
+    const page = create('Owner').componentInstance;
+    page.requestDeleteNews(page.realNews()[0]);
+    const confirm = lastModal().onConfirm!;
+    confirm();
+    const calls = open.mock.calls.length;
+    page.requestDeleteNews(page.realNews()[0]);
+    confirm();
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${API_URL}/news/n1`).flush({ success: false, message: 'Article not found.' }, { status: 404, statusText: 'Not Found' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Article not deleted', message: 'Article not found.', tone: 'warning' });
+  });
+
+  it('saves an announcement once only: a second click while the request is in flight sends nothing', () => {
+    const page = create('Owner').componentInstance;
+    page.openAnnouncementEditor(announcement);
+    page.saveAnnouncement();
+    page.saveAnnouncement();
+    expect(page.sending()).toBe(true);
+    http.expectOne(`${API_URL}/announcements/a1`).flush({ success: false, message: 'The end date must be after the start date.' }, { status: 400, statusText: 'Bad Request' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Announcement not saved', message: 'The end date must be after the start date.', tone: 'warning' });
+  });
+
+  it('deletes an announcement once only: a second click while the request is in flight sends nothing', () => {
+    const page = create('Owner').componentInstance;
+    page.requestDeleteAnnouncement(announcement);
+    const confirm = lastModal().onConfirm!;
+    confirm();
+    const calls = open.mock.calls.length;
+    page.requestDeleteAnnouncement(announcement);
+    confirm();
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${API_URL}/announcements/a1`).flush({ success: false, message: 'Announcement not found.' }, { status: 404, statusText: 'Not Found' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Announcement not deleted', message: 'Announcement not found.', tone: 'warning' });
+  });
 });

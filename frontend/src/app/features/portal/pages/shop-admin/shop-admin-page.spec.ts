@@ -123,4 +123,33 @@ describe('ShopAdminPage', () => {
     http.expectOne(MANAGE).flush({ products: [], can: allowAll });
     expect(lastModal()).toEqual({ title: 'Product deleted', message: 'The product was deleted.', tone: 'success' });
   });
+
+  it('saves a product once only: a second click while the request is in flight sends nothing', () => {
+    const page = create().componentInstance;
+    page.openProductEditor();
+    page.productForm.setValue(form);
+    page.saveProduct();
+    page.saveProduct();
+    expect(page.sending()).toBe(true);
+    const calls = open.mock.calls.length;
+    page.requestDeleteProduct(product); // one write at a time on this page
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${API_URL}/shop`).flush({ success: false, message: 'Product not found.' }, { status: 404, statusText: 'Not Found' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Product not saved', message: 'Product not found.', tone: 'warning' });
+  });
+
+  it('deletes a product once only: a second click while the request is in flight sends nothing', () => {
+    const page = create().componentInstance;
+    page.requestDeleteProduct(product);
+    const confirm = lastModal().onConfirm!;
+    confirm();
+    const calls = open.mock.calls.length;
+    page.requestDeleteProduct(product);
+    confirm();
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${API_URL}/shop/p1`).flush({ success: false, message: 'Product not found.' }, { status: 404, statusText: 'Not Found' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Product not deleted', message: 'Product not found.', tone: 'warning' });
+  });
 });

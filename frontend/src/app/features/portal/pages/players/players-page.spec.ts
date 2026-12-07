@@ -180,4 +180,20 @@ describe('PlayersPage', () => {
     expect(open).not.toHaveBeenCalled();
     http.expectNone(request => request.method === 'PATCH');
   });
+
+  it('changes the role once only: a second click while the request is in flight sends nothing', () => {
+    const page = create('Owner').componentInstance;
+    page.roleChoice.set('Moderator');
+    page.changePlayerRole(find(page, 'p2'));
+    const confirm = lastModal().onConfirm!;
+    confirm();
+    expect(page.sending()).toBe(true);
+    const calls = open.mock.calls.length;
+    page.changePlayerRole(find(page, 'p2'));
+    confirm();
+    expect(open.mock.calls.length).toBe(calls);
+    http.expectOne(`${API_URL}/players/p2/role`).flush({ success: false, message: 'Player not found.' }, { status: 404, statusText: 'Not Found' });
+    expect(page.sending()).toBe(false);
+    expect(lastModal()).toEqual({ title: 'Role not changed', message: 'Player not found.', tone: 'warning' });
+  });
 });

@@ -6,6 +6,7 @@ import { API_URL } from '../../../../core/config/api';
 import { DemoBan } from '../../../../core/data/demo-store';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
+import { sendOnce } from '../../../../core/ui/send-once';
 
 // Ban management (/admin/bans). Moved out of PortalPage; same requests, same template and styles.
 // canManageBans only hides the ban form and the lift buttons: the backend checks the permission on every request.
@@ -26,6 +27,8 @@ export class BansPage {
 
   readonly realPlayers = this.staffPlayers.players;
   readonly realBans = signal<DemoBan[]>([]);
+  // True while a write (save, delete, decision) is in flight: a second click sends nothing.
+  readonly sending = signal(false);
   readonly banPlayerId = signal('');
   readonly banReasonText = signal('');
   readonly banTypeChoice = signal<'temporary' | 'permanent'>('temporary');
@@ -85,6 +88,7 @@ export class BansPage {
   setBanDays(value: string): void { this.banDays.set(Math.max(1, Math.min(365, Math.floor(Number(value)) || 1))); }
 
   submitBan(): void {
+    if (this.sending()) return; // a write from this page is still in flight
     const playerId = this.banPlayerId();
     const reason = this.banReasonText().trim();
     if (!this.canManageBans() || !playerId || reason.length < 5) {
@@ -99,38 +103,35 @@ export class BansPage {
       message: `Ban ${player?.name ?? 'this player'} (${type === 'temporary' ? this.banDays() + ' days' : 'permanent'})? They will be logged out and blocked from logging in.`,
       tone: 'warning',
       confirmLabel: 'Ban player',
-      onConfirm: () => this.http
-        .post(`${API_URL}/bans`, body, { withCredentials: true })
-        .subscribe({
-          next: () => {
-            this.banPlayerId.set('');
-            this.banReasonText.set('');
-            this.loadBans();
-            this.staffPlayers.load();
-            this.modal.open({ title: 'Player banned', message: `${player?.name ?? 'The player'} is banned.`, tone: 'success' });
-          },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not created', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
+      onConfirm: () => sendOnce(this.sending, () => this.http.post(`${API_URL}/bans`, body, { withCredentials: true }), {
+        next: () => {
+          this.banPlayerId.set('');
+          this.banReasonText.set('');
+          this.loadBans();
+          this.staffPlayers.load();
+          this.modal.open({ title: 'Player banned', message: `${player?.name ?? 'The player'} is banned.`, tone: 'success' });
+        },
+        error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not created', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+      })
     });
   }
 
   liftBan(ban: DemoBan): void {
+    if (this.sending()) return; // a write from this page is still in flight
     if (!this.canManageBans() || ban.status !== 'Active') return;
     this.modal.open({
       title: 'Lift ban',
       message: `Lift the ban on ${ban.playerName}? They will be able to log in again.`,
       tone: 'warning',
       confirmLabel: 'Lift ban',
-      onConfirm: () => this.http
-        .post(`${API_URL}/bans/${ban.id}/lift`, {}, { withCredentials: true })
-        .subscribe({
-          next: () => {
-            this.loadBans();
-            this.staffPlayers.load();
-            this.modal.open({ title: 'Ban lifted', message: `${ban.playerName} can log in again.`, tone: 'success' });
-          },
-          error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not lifted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
-        })
+      onConfirm: () => sendOnce(this.sending, () => this.http.post(`${API_URL}/bans/${ban.id}/lift`, {}, { withCredentials: true }), {
+        next: () => {
+          this.loadBans();
+          this.staffPlayers.load();
+          this.modal.open({ title: 'Ban lifted', message: `${ban.playerName} can log in again.`, tone: 'success' });
+        },
+        error: (error: HttpErrorResponse) => this.modal.open({ title: 'Ban not lifted', message: error.error?.message ?? 'Log in again, refresh the page and retry.', tone: 'warning' })
+      })
     });
   }
 }
