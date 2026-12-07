@@ -24,6 +24,7 @@ import { NewsAdminPage } from './pages/news-admin/news-admin-page';
 import { PlayersPage } from './pages/players/players-page';
 import { HubPage } from './pages/hub/hub-page';
 import { BansPage } from './pages/bans/bans-page';
+import { TicketsPage } from './pages/tickets/tickets-page';
 import { ShopPage } from './pages/shop/shop-page';
 import { ProductPage } from './pages/shop/product-page';
 import { CartPage } from './pages/cart/cart-page';
@@ -63,7 +64,7 @@ export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage, CartPage, CheckoutPage, HubPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage, CartPage, CheckoutPage, HubPage, TicketsPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })

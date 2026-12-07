@@ -1,0 +1,109 @@
+<!-- Player support tickets. Every ticket text is shown with {{ }} only (plain text, white-space: pre-wrap), never as HTML. -->
+<div class="tk-toolbar">
+  <div><span class="eyebrow">{{ tr('MY SUPPORT TICKETS', 'تذاكري') }}</span><p>{{ tr('Ask the staff for help and follow their answers.', 'اطلب المساعدة من الطاقم وتابع ردودهم.') }}</p></div>
+  <div class="tk-toolbar-actions">
+    <button class="btn btn-outline tk-refresh" type="button" (click)="refresh()">{{ tr('Refresh', 'تحديث') }}</button>
+    <button class="btn btn-primary tk-new" type="button" (click)="openComposer()">{{ tr('New ticket', 'تذكرة جديدة') }}</button>
+  </div>
+</div>
+
+<div class="tk-layout">
+  <section class="panel tk-list" [attr.aria-busy]="listState() === 'loading'">
+    <div class="panel-title"><h2>{{ tr('My tickets', 'تذاكري') }}</h2></div>
+    @switch (listState()) {
+      @case ('loading') {<p class="tk-note tk-list-loading">{{ tr('Loading…', 'جارٍ التحميل…') }}</p>}
+      @case ('error') {<div class="tk-error tk-list-error" role="alert"><p>{{ tr('Could not load your tickets.', 'تعذر تحميل تذاكرك.') }}</p><button class="btn btn-outline tk-list-retry" type="button" (click)="loadList()">{{ tr('Retry', 'إعادة المحاولة') }}</button></div>}
+      @default {
+        @if (!tickets().length) {
+          <p class="tk-note tk-list-empty">{{ tr('You have no tickets yet.', 'ليست لديك تذاكر بعد.') }}</p>
+        } @else {
+          <ul class="tk-items">
+            @for (ticket of tickets(); track ticket.id) {
+              <li>
+                <button class="tk-item" type="button" [class.tk-item-active]="selectedId() === ticket.id" (click)="openTicket(ticket.id)">
+                  <span class="tk-item-head"><strong class="tk-ref">{{ ticket.reference }}</strong><span class="status-tag tk-status" [class.good]="ticket.status === 'answered'" [class.warn]="ticket.status === 'open'">{{ statusLabel(ticket.status) }}</span>@if (ticket.status === 'answered') {<span class="status-tag good tk-staff-replied">{{ tr('Staff replied', 'ردّ الطاقم') }}</span>}</span>
+                  <span class="tk-item-subject">{{ ticket.subject }}</span>
+                  <small>{{ categoryLabel(ticket.category) }} · {{ ticket.lastMessageAt | date: 'dd MMM yyyy, HH:mm' }}</small>
+                </button>
+              </li>
+            }
+          </ul>
+          @if (hasMore()) {<button class="btn btn-outline tk-more" type="button" [disabled]="loadingMore()" (click)="loadMore()">{{ loadingMore() ? tr('Loading…', 'جارٍ التحميل…') : tr('Load more', 'تحميل المزيد') }}</button>}
+          @if (moreError()) {<p class="error tk-more-error" role="alert">{{ tr('Could not load more tickets. Try again.', 'تعذر تحميل المزيد من التذاكر. حاول مرة أخرى.') }}</p>}
+        }
+      }
+    }
+  </section>
+
+  <section class="tk-side">
+    @if (composerOpen()) {
+      <form class="panel tk-form" (submit)="$event.preventDefault(); createTicket()" novalidate>
+        <div class="panel-title"><h2>{{ tr('Open a support ticket', 'فتح تذكرة دعم') }}</h2><button class="icon-button tk-cancel-x" type="button" (click)="cancelComposer()" [attr.aria-label]="tr('Cancel', 'إلغاء')">×</button></div>
+        <label>{{ tr('Subject', 'الموضوع') }}
+          <input class="tk-subject" [value]="subject()" (input)="setSubject($any($event.target).value)">
+          <small class="tk-count">{{ subject().trim().length }} / {{ limits.subjectMax }}</small>
+          @if (createTried() && !subjectValid()) {<span class="error tk-subject-error">{{ tr('The subject must be 3 to 120 characters.', 'يجب أن يكون الموضوع بين 3 و120 حرفاً.') }}</span>}
+        </label>
+        <label>{{ tr('Category', 'الفئة') }}
+          <select class="tk-category" [value]="category()" (change)="setCategory($any($event.target).value)">
+            @for (item of categories; track item) {<option [value]="item">{{ categoryLabel(item) }}</option>}
+          </select>
+        </label>
+        <label>{{ tr('Message', 'الرسالة') }}
+          <textarea class="tk-message" rows="7" [value]="message()" (input)="setMessage($any($event.target).value)"></textarea>
+          <small class="tk-count">{{ message().trim().length }} / {{ limits.messageMax }}</small>
+          @if (createTried() && !messageValid()) {<span class="error tk-message-error">{{ tr('The message must be 20 to 2000 characters.', 'يجب أن تكون الرسالة بين 20 و2000 حرف.') }}</span>}
+        </label>
+        @if (createError()) {<p class="error tk-create-error" role="alert">{{ createError() }}</p>}
+        <div class="tk-actions">
+          <button class="btn btn-outline" type="button" (click)="cancelComposer()">{{ tr('Cancel', 'إلغاء') }}</button>
+          <button class="btn btn-primary tk-submit" type="submit" [disabled]="sending()">{{ sending() ? tr('Sending…', 'جارٍ الإرسال…') : tr('Send ticket', 'إرسال التذكرة') }}</button>
+        </div>
+      </form>
+    } @else if (selectedId()) {
+      <article class="panel tk-detail" [attr.aria-busy]="detailState() === 'loading'">
+        @if (detail(); as ticket) {
+          <div class="panel-title">
+            <div><span class="eyebrow">{{ ticket.reference }} · {{ categoryLabel(ticket.category) }}</span><h2 class="tk-detail-subject">{{ ticket.subject }}</h2></div>
+            <button class="icon-button tk-detail-x" type="button" (click)="closeDetail()" [attr.aria-label]="tr('Close panel', 'إغلاق اللوحة')">×</button>
+          </div>
+          <div class="tk-detail-meta">
+            <span class="status-tag tk-status" [class.good]="ticket.status === 'answered'" [class.warn]="ticket.status === 'open'">{{ statusLabel(ticket.status) }}</span>
+            @if (ticket.status === 'answered') {<span class="status-tag good tk-staff-replied">{{ tr('Staff replied', 'ردّ الطاقم') }}</span>}
+            <small>{{ tr('Opened', 'فُتحت') }} {{ ticket.createdAt | date: 'dd MMM yyyy, HH:mm' }}</small>
+          </div>
+          @if (detailState() === 'loading') {<p class="tk-note tk-detail-reloading">{{ tr('Updating…', 'جارٍ التحديث…') }}</p>}
+          <ol class="tk-conversation">
+            @for (item of ticket.messages; track item.id) {
+              <li class="tk-msg" [class.tk-msg-staff]="item.fromStaff">
+                <div class="tk-msg-head"><strong class="tk-author">{{ item.fromStaff ? tr('Staff', 'الطاقم') : tr('You', 'أنت') }}</strong><small>{{ item.createdAt | date: 'dd MMM yyyy, HH:mm' }}</small></div>
+                <p class="tk-body">{{ item.body }}</p>
+              </li>
+            }
+          </ol>
+          @if (actionError()) {<p class="error tk-action-error" role="alert">{{ actionError() }}</p>}
+          @if (ticket.status !== 'closed') {
+            <label class="tk-reply">{{ tr('Reply', 'الرد') }}
+              <textarea class="tk-reply-text" rows="4" [value]="reply()" (input)="setReply($any($event.target).value)"></textarea>
+              <small class="tk-count">{{ reply().trim().length }} / {{ limits.messageMax }}</small>
+              @if (replyTried() && !replyValid()) {<span class="error tk-reply-error">{{ tr('The reply must be 1 to 2000 characters.', 'يجب أن يكون الرد بين 1 و2000 حرف.') }}</span>}
+            </label>
+            <div class="tk-actions">
+              <button class="btn btn-outline tk-close" type="button" [disabled]="sending()" (click)="confirmClose()">{{ tr('Close ticket', 'إغلاق التذكرة') }}</button>
+              <button class="btn btn-primary tk-send-reply" type="button" [disabled]="sending()" (click)="sendReply()">{{ sending() ? tr('Sending…', 'جارٍ الإرسال…') : tr('Send reply', 'إرسال الرد') }}</button>
+            </div>
+          } @else {
+            <p class="tk-note tk-closed-note">{{ tr('This ticket is closed. Open a new ticket if you need more help.', 'هذه التذكرة مغلقة. افتح تذكرة جديدة إذا احتجت مساعدة إضافية.') }}</p>
+          }
+        } @else {
+          @switch (detailState()) {
+            @case ('error') {<div class="tk-error tk-detail-error" role="alert"><p>{{ detailError() }}</p><button class="btn btn-outline tk-detail-retry" type="button" (click)="retryDetail()">{{ tr('Retry', 'إعادة المحاولة') }}</button></div>}
+            @default {<p class="tk-note tk-detail-loading">{{ tr('Loading…', 'جارٍ التحميل…') }}</p>}
+          }
+        }
+      </article>
+    } @else {
+      <div class="panel tk-placeholder"><p class="tk-note">{{ tr('Choose a ticket to read the conversation, or open a new one.', 'اختر تذكرة لقراءة المحادثة، أو افتح تذكرة جديدة.') }}</p></div>
+    }
+  </section>
+</div>

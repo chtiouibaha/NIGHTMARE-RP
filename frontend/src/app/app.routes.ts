@@ -9,6 +9,7 @@ import { newsGuard } from './core/auth/news.guard';
 import { dashboardGuard } from './core/auth/dashboard.guard';
 import { auditGuard } from './core/auth/audit.guard';
 import { shopGuard } from './core/auth/shop.guard';
+import { ticketsGuard } from './core/auth/tickets.guard';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -26,7 +27,7 @@ export const routes: Routes = [
   { path: 'hub', component: PortalPage, data: { page: 'hub' } },
   { path: 'portal/settings', component: PortalPage, canActivate: [authenticatedRouteGuard], data: { page: 'settings' } },
   { path: 'portal/notifications', component: PortalPage, canActivate: [authenticatedRouteGuard], data: { page: 'notifications' } },
-  { path: 'tickets', component: PortalPage, canActivate: [authenticatedRouteGuard], data: { page: 'tickets', ticketMode: 'player' } },
+  { path: 'tickets', component: PortalPage, canActivate: [ticketsGuard], data: { page: 'tickets', ticketMode: 'player' } },
   { path: 'admin', component: PortalPage, canActivate: [dashboardGuard], data: { page: 'admin' } },
   { path: 'admin/applications', component: PortalPage, canActivate: [applicationsGuard], data: { page: 'applications' } },
   { path: 'admin/players', component: PortalPage, canActivate: [playersGuard], data: { page: 'players' } },
