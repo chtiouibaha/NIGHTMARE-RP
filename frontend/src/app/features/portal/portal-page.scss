@@ -29,8 +29,6 @@
 .accordion-item .rule-index {color:var(--color-accent);font-weight:900}
 .accordion-item .plus {margin-left:auto;color:var(--color-accent);font-size:22px}
 .accordion-item .accordion-item p {padding:0 20px 20px 58px;margin:0;font-size:14px}
-.status-line {margin-top:18px;color:var(--color-text-muted);font-size:12px}
-.status-dot {display:inline-block;width:7px;height:7px;border-radius:50%;background:#e2a43b;margin-right:8px}
 .hub-grid {display:grid;grid-template-columns:0.75fr 1.5fr;gap:22px;align-items:start}
 .profile-card {text-align:center}
 .avatar {width:78px;height:78px;display:grid;place-items:center;margin:0 auto 18px;border-radius:50%;background:linear-gradient(145deg, #8b101c, #2b0b10);font-size:25px;font-weight:900}
@@ -45,7 +43,6 @@
 .integration-card p {font-size:12px;margin:16px 0 0}
 .integration-card .integration-icon {width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--color-accent-soft);color:var(--color-accent);font-size:20px;font-weight:900}
 .notice {padding:14px 18px;margin-bottom:22px;background:rgba(34, 197, 94, 0.1);border:1px solid rgba(34, 197, 94, 0.25);border-radius:var(--radius-md);color:#86efac;font-size:13px}
-.muted {color:var(--color-text-muted);font-size:13px}
 :host-context([dir=rtl]) .page-hero h1 {letter-spacing:0}
 :host-context([dir=rtl]) .breadcrumbs {flex-direction:row-reverse}
 @media (max-width: 1000px) {.integration-grid {grid-template-columns:repeat(2, 1fr)}}
@@ -54,7 +51,3 @@
 // Also in _portal-shared.scss. Kept here too so it still overrides the page rules above at this width (same order as before).
 @media (max-width: 520px) {.panel {padding:20px}}
 @media (max-width: 520px) {.intro-main {padding:24px} .stat-row {gap:18px} .stat-row strong {font-size:21px}}
-.history-preview {margin-top:22px;padding-top:18px;border-top:1px solid var(--color-border);display:grid;gap:12px}
-.history-preview > strong {font-size:12px;color:var(--color-text)}
-.history-preview div {display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--color-text-muted)}
-.history-preview b {color:var(--color-accent);font-weight:700}

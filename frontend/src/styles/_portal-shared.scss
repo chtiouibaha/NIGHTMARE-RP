@@ -54,15 +54,13 @@
 .portal .summary-card .total {font-size:16px;color:#fff}
 .portal hr {border:0;border-top:1px solid var(--color-border);margin:20px 0}
 .portal .empty-state {max-width:650px;margin:30px auto;text-align:center;padding:55px 30px}
-.portal .empty-state .empty-icon, .portal .empty-state .success-icon {width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin:0 auto 20px;background:var(--color-accent-soft);color:var(--color-accent);font-size:32px}
-.portal .empty-state .success-icon {background:rgba(34, 197, 94, 0.12);color:#22c55e}
+.portal .empty-state .empty-icon {width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin:0 auto 20px;background:var(--color-accent-soft);color:var(--color-accent);font-size:32px}
 .portal .empty-state p {margin-bottom:24px}
 .portal .metric-grid {display:grid;grid-template-columns:repeat(4, 1fr);gap:16px;margin:22px 0}
 .portal .metric-card {padding:22px;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:linear-gradient(145deg, #171717, #101010);display:flex;flex-direction:column;gap:9px}
 .portal .metric-card span {font-size:11px;color:var(--color-text-secondary)}
 .portal .metric-card strong {font-size:28px}
 .portal .metric-card small {font-size:10px;color:var(--color-text-muted)}
-.portal .metric-card .positive {color:#4ade80}
 .portal .metric-card strong {font-variant-numeric:tabular-nums}
 .portal .panel-title {display:flex;align-items:center;justify-content:space-between;gap:12px}
 .portal .panel-title h2 {font-size:20px;margin:0 0 20px}

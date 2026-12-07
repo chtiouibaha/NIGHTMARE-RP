@@ -1,22 +1,17 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { DemoAnnouncement, DemoApplication, DemoAuditEvent, DemoBan, DemoNewsArticle, DemoPlayer, DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../core/data/demo-store';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus } from '../../core/data/demo-store';
 import { LanguageService } from '../../core/i18n/language.service';
-import { AdminPageKey, DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
+import { DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
 import { DemoModalService } from '../../core/ui/demo-modal.service';
 import { DemoDiscordService } from '../../core/integrations/demo-discord.service';
-import { DemoFiveMOnlinePlayer, DemoFiveMResource, DemoFiveMService, DemoFiveMServerEvent, DemoFiveMResourceState } from '../../core/data/demo-fivem.service';
+import { DemoFiveMOnlinePlayer, DemoFiveMResource, DemoFiveMService, DemoFiveMResourceState } from '../../core/data/demo-fivem.service';
 import { AnalyticsRangeKey, DemoAnalyticsService } from '../../core/data/demo-analytics.service';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DEMO_MODE, REAL_ADMIN_PATHS, isRealAdminPath } from '../../core/config/demo-mode';
+import { isRealAdminPath } from '../../core/config/demo-mode';
 import { SessionService } from '../../core/auth/session.service';
-import { API_URL } from '../../core/config/api';
-import { centsToDollars, dollarsToCents, formatPrice } from '../../core/shop/money';
-import { PublicShopService, isPurchasable, safeHttpsUrl } from '../../core/shop/public-shop.service';
-import { CartService, priceCart } from '../../core/shop/cart.service';
-import { PublicArticle } from './pages/news/public-article';
+import { CartService } from '../../core/shop/cart.service';
 import { NewsPage } from './pages/news/news-page';
 import { NewsDetailPage } from './pages/news/news-detail-page';
 import { AuditPage } from './pages/audit/audit-page';
@@ -81,7 +76,6 @@ export class PortalPage {
   readonly fivem = inject(DemoFiveMService);
   readonly analytics = inject(DemoAnalyticsService);
   private readonly modal = inject(DemoModalService);
-  private readonly http = inject(HttpClient);
   readonly session = inject(SessionService);
 
   readonly page = signal<PageKey>((this.route.snapshot.data['page'] as PageKey) || 'concept');
@@ -90,7 +84,6 @@ export class PortalPage {
   readonly isRealAdminPage = computed(() => isRealAdminPath(this.currentPath()));
   readonly activeRule = signal(0);
   readonly searchTerm = signal('');
-  readonly submitting = signal(false);
   readonly ticketMode = signal<'player' | 'staff'>('player');
   readonly ticketSearch = signal('');
   readonly ticketStatusFilter = signal<'all' | DemoTicketStatus>('all');
@@ -133,7 +126,6 @@ export class PortalPage {
 
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
 
-  readonly publishedNews = computed(() => this.store.getPublishedNews());
   readonly filteredTickets = computed(() => filterDemoTickets(this.store.getVisibleTickets(), this.ticketSearch(), this.ticketStatusFilter(), this.ticketCategoryFilter(), this.ticketPriorityFilter(), this.ticketAssignedFilter(), this.ticketSort()));
   readonly canViewFiveM = computed(() => this.fivem.canView());
   readonly filteredFiveMPlayers = computed(() => filterDemoFiveMPlayers(this.canViewFiveM() ? this.fivem.onlinePlayers : [], this.fivemPlayerSearch(), this.fivemPlayerStatus()));
