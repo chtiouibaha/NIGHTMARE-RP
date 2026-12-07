@@ -1,9 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DemoAuthService } from '../../../../core/auth/demo-auth.service';
-import { canManageNews } from '../../../../core/auth/news-permissions';
-import { SessionService } from '../../../../core/auth/session.service';
 import { API_URL } from '../../../../core/config/api';
 import { DemoAnnouncement, DemoNewsArticle } from '../../../../core/data/demo-store';
 import { LanguageService } from '../../../../core/i18n/language.service';
@@ -12,7 +10,11 @@ import { sendOnce } from '../../../../core/ui/send-once';
 import { PublicArticle } from '../news/public-article';
 
 // News and homepage announcements admin (/admin/announcements). Moved out of PortalPage; same requests, same template and styles.
-// canManageNews only decides which buttons show: the backend checks the permission on every request.
+// The buttons follow newsCan and announcementsCan, sent by the server with each list; the server checks again on every write.
+// What the user may do, as GET /news/manage and GET /announcements/manage send it.
+export interface ManageRights { create: boolean; edit: boolean; delete: boolean; publish: boolean; }
+const NO_RIGHTS: ManageRights = { create: false, edit: false, delete: false, publish: false };
+
 @Component({
   selector: 'nr-news-admin-page',
   standalone: true,
@@ -26,9 +28,10 @@ export class NewsAdminPage {
   private readonly language = inject(LanguageService);
   private readonly modal = inject(DemoModalService);
   private readonly auth = inject(DemoAuthService);
-  readonly session = inject(SessionService);
 
-  readonly canManageNews = computed(() => canManageNews(this.session.user()?.role));
+  // Nothing is allowed until the server says so (and nothing if a list cannot be loaded).
+  readonly newsCan = signal<ManageRights>(NO_RIGHTS);
+  readonly announcementsCan = signal<ManageRights>(NO_RIGHTS);
   readonly realNews = signal<DemoNewsArticle[]>([]);
   // True while a write (save, delete, decision) is in flight: a second click sends nothing.
   readonly sending = signal(false);
@@ -57,7 +60,7 @@ export class NewsAdminPage {
   toggleNewsPreview(): void { this.newsPreview.update(value => !value); }
   saveNews(): void {
     this.newsForm.markAllAsTouched();
-    if (!this.canManageNews() || !['title', 'summary', 'content', 'category', 'status'].every(key => this.newsForm.get(key)?.valid)) return;
+    if (!['title', 'summary', 'content', 'category', 'status'].every(key => this.newsForm.get(key)?.valid)) return;
     const value = this.newsForm.getRawValue();
     const body = {
       title: (value.title ?? '').trim(),
@@ -68,6 +71,7 @@ export class NewsAdminPage {
       status: String(value.status ?? 'Draft').toLowerCase()
     };
     const editing = this.newsEditorMode() === 'edit' && this.selectedNews() ? this.selectedNews()!.id : null;
+    if (editing ? !this.newsCan().edit : !this.newsCan().create) return;
     const request = editing
       ? this.http.patch(`${API_URL}/news/${editing}`, body, { withCredentials: true })
       : this.http.post(`${API_URL}/news`, body, { withCredentials: true });
@@ -82,7 +86,7 @@ export class NewsAdminPage {
   }
   requestDeleteNews(article: DemoNewsArticle): void {
     if (this.sending()) return; // a write from this page is still in flight
-    if (!this.canManageNews()) return;
+    if (!this.newsCan().delete) return;
     this.modal.open({
       title: 'Delete news article',
       message: `Delete “${article.title}”? This cannot be undone.`,
@@ -101,10 +105,11 @@ export class NewsAdminPage {
   closeAnnouncementEditor(): void { this.selectedAnnouncement.set(null); }
   saveAnnouncement(): void {
     this.announcementForm.markAllAsTouched();
-    if (this.announcementForm.invalid || !this.canManageNews()) return;
+    if (this.announcementForm.invalid) return;
     const value = this.announcementForm.getRawValue();
     const body = { title: (value.title ?? '').trim(), message: (value.message ?? '').trim(), active: !!value.active, showOnHome: !!value.showOnHome, dismissible: !!value.dismissible, startDate: value.startDate ?? '', endDate: value.endDate ?? '' };
     const id = this.selectedAnnouncement()?.id;
+    if (id && id !== 'new' ? !this.announcementsCan().edit : !this.announcementsCan().create) return;
     const request = id && id !== 'new'
       ? this.http.patch(`${API_URL}/announcements/${id}`, body, { withCredentials: true })
       : this.http.post(`${API_URL}/announcements`, body, { withCredentials: true });
@@ -119,7 +124,7 @@ export class NewsAdminPage {
   }
   requestDeleteAnnouncement(announcement: DemoAnnouncement): void {
     if (this.sending()) return; // a write from this page is still in flight
-    if (!this.canManageNews()) return;
+    if (!this.announcementsCan().delete) return;
     this.modal.open({
       title: 'Delete announcement',
       message: `Delete “${announcement.title}”? This cannot be undone.`,
@@ -134,18 +139,18 @@ export class NewsAdminPage {
 
   private loadManageAnnouncements(): void {
     this.http
-      .get<{ announcements: DemoAnnouncement[] }>(`${API_URL}/announcements/manage`, { withCredentials: true })
+      .get<{ announcements: DemoAnnouncement[]; can: ManageRights }>(`${API_URL}/announcements/manage`, { withCredentials: true })
       .subscribe({
-        next: response => this.realAnnouncements.set(response.announcements),
-        error: () => this.realAnnouncements.set([])
+        next: response => { this.realAnnouncements.set(response.announcements); this.announcementsCan.set(response.can ?? NO_RIGHTS); },
+        error: () => { this.realAnnouncements.set([]); this.announcementsCan.set(NO_RIGHTS); }
       });
   }
 
   private loadManageNews(): void {
     this.http
-      .get<{ articles: (PublicArticle & { id: string; status: 'draft' | 'published' })[] }>(`${API_URL}/news/manage`, { withCredentials: true })
+      .get<{ articles: (PublicArticle & { id: string; status: 'draft' | 'published' })[]; can: ManageRights }>(`${API_URL}/news/manage`, { withCredentials: true })
       .subscribe({
-        next: response => this.realNews.set(response.articles.map(item => ({
+        next: response => { this.newsCan.set(response.can ?? NO_RIGHTS); this.realNews.set(response.articles.map(item => ({
           id: item.id,
           slug: item.slug,
           title: item.title,
@@ -158,8 +163,8 @@ export class NewsAdminPage {
           status: item.status === 'published' ? 'Published' : 'Draft',
           date: item.publishedAt ? item.publishedAt.slice(0, 10) : '',
           description: item.summary
-        }))),
-        error: () => this.modal.open({ title: 'Could not load news', message: 'Log in with Discord again and refresh the page.', tone: 'warning' })
+        }))); },
+        error: () => { this.newsCan.set(NO_RIGHTS); this.modal.open({ title: 'Could not load news', message: 'Log in with Discord again and refresh the page.', tone: 'warning' }); }
       });
   }
 }

@@ -10,7 +10,10 @@ import {
   listPublishedNews,
   updateNews
 } from "../services/news.service.js";
-import { hasPermission } from "../services/permission.service.js";
+import {
+  hasPermission,
+  loadPermissionCheck
+} from "../services/permission.service.js";
 
 // GET /api/news  (public)
 export const getPublicNews = async (
@@ -46,14 +49,37 @@ export const getPublicArticle = async (
 };
 
 // GET /api/news/manage  (News:View)
+// Also says what this user may do, so the page shows only the allowed buttons.
+// The POST, PATCH and DELETE routes still check the permissions themselves.
 export const getManageNews = async (
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    const [articles, may] = await Promise.all([
+      listAllNews(),
+      loadPermissionCheck(userId)
+    ]);
+
     res.set("Cache-Control", "no-store");
-    res.status(200).json({ success: true, articles: await listAllNews() });
+    res.status(200).json({
+      success: true,
+      articles,
+      can: {
+        create: may("News:Create"),
+        edit: may("News:Edit"),
+        delete: may("News:Delete"),
+        publish: may("News:Publish")
+      }
+    });
   } catch (error) {
     next(error);
   }

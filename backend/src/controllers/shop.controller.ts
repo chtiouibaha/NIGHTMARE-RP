@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
 import { MAX_PRICE_CENTS } from "../models/Product.js";
-import { hasPermission } from "../services/permission.service.js";
+import { loadPermissionCheck } from "../services/permission.service.js";
 import {
   createProduct,
   deleteProduct,
@@ -106,18 +106,21 @@ export const getManageProducts = async (
       return;
     }
 
-    const [products, create, edit, remove] = await Promise.all([
+    // The user's permissions are loaded once, then each flag is answered from memory.
+    const [products, may] = await Promise.all([
       listAllProducts(),
-      hasPermission(userId, "Shop:Create"),
-      hasPermission(userId, "Shop:Edit"),
-      hasPermission(userId, "Shop:Delete")
+      loadPermissionCheck(userId)
     ]);
 
     res.set("Cache-Control", "no-store");
     res.status(200).json({
       success: true,
       products,
-      can: { create, edit, delete: remove }
+      can: {
+        create: may("Shop:Create"),
+        edit: may("Shop:Edit"),
+        delete: may("Shop:Delete")
+      }
     });
   } catch (error) {
     next(error);

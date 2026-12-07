@@ -9,7 +9,10 @@ import {
   listAllAnnouncements,
   updateAnnouncement
 } from "../services/announcement.service.js";
-import { hasPermission } from "../services/permission.service.js";
+import {
+  hasPermission,
+  loadPermissionCheck
+} from "../services/permission.service.js";
 
 // GET /api/announcements/active  (public)
 export const getActive = async (
@@ -28,16 +31,36 @@ export const getActive = async (
 };
 
 // GET /api/announcements/manage  (Announcements:View)
+// Also says what this user may do, so the page shows only the allowed buttons.
+// The POST, PATCH and DELETE routes still check the permissions themselves.
 export const getManage = async (
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    const [announcements, may] = await Promise.all([
+      listAllAnnouncements(),
+      loadPermissionCheck(userId)
+    ]);
+
     res.set("Cache-Control", "no-store");
     res.status(200).json({
       success: true,
-      announcements: await listAllAnnouncements()
+      announcements,
+      can: {
+        create: may("Announcements:Create"),
+        edit: may("Announcements:Edit"),
+        delete: may("Announcements:Delete"),
+        publish: may("Announcements:Publish")
+      }
     });
   } catch (error) {
     next(error);

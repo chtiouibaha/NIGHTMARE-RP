@@ -4,12 +4,16 @@ import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { API_URL } from '../../../../core/config/api';
 import { DemoModalData, DemoModalService } from '../../../../core/ui/demo-modal.service';
-import { NewsAdminPage } from './news-admin-page';
+import { ManageRights, NewsAdminPage } from './news-admin-page';
 
 const article = { id: 'n1', slug: 'patch-notes', title: 'Patch notes', summary: 'What changed.', content: 'Full text.', category: 'event', coverImage: '', publishedAt: '2026-12-05T10:00:00.000Z', author: 'Staff', status: 'published' };
 const announcement = { id: 'a1', title: 'Server restart', message: 'Restart at 20:00.', active: true, startDate: '', endDate: '', showOnHome: true, dismissible: true };
 const NEWS = `${API_URL}/news/manage`;
 const NOTICES = `${API_URL}/announcements/manage`;
+const ALL: ManageRights = { create: true, edit: true, delete: true, publish: true };
+const NONE: ManageRights = { create: false, edit: false, delete: false, publish: false };
+// What the server sends by default (default-permissions.ts): Owner and Supervisor manage news and announcements, Admin only views.
+const rightsFor = (role: string) => (['Owner', 'Supervisor'].includes(role) ? ALL : NONE);
 
 describe('NewsAdminPage', () => {
   let http: HttpTestingController;
@@ -29,15 +33,14 @@ describe('NewsAdminPage', () => {
     localStorage.clear();
   });
 
-  // The shared SessionService asks GET /auth/me; the page asks for the news and the announcements.
-  const create = (role: string) => {
+  // The page asks for the news and the announcements; each answer also says what the user may do (can).
+  const create = (role: string, newsCan = rightsFor(role), announcementsCan = rightsFor(role)) => {
     const fixture = TestBed.createComponent(NewsAdminPage);
-    http.expectOne(`${API_URL}/auth/me`).flush({ user: { id: 'u1', username: 'staff', displayName: 'Staff', role, accountStatus: 'active', whitelistStatus: 'approved' } });
     for (const url of [NEWS, NOTICES]) {
       const request = http.expectOne(url);
       expect(request.request.method).toBe('GET');
       expect(request.request.withCredentials).toBe(true);
-      request.flush(url === NEWS ? { articles: [article] } : { announcements: [announcement] });
+      request.flush(url === NEWS ? { articles: [article], can: newsCan } : { announcements: [announcement], can: announcementsCan });
     }
     fixture.detectChanges();
     return fixture;
@@ -56,7 +59,6 @@ describe('NewsAdminPage', () => {
 
   it('shows the error message when the news cannot be loaded, and an empty list when the announcements cannot', () => {
     const fixture = TestBed.createComponent(NewsAdminPage);
-    http.expectOne(`${API_URL}/auth/me`).flush({}, { status: 401, statusText: 'Unauthorized' });
     http.expectOne(NEWS).flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
     http.expectOne(NOTICES).flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
     fixture.detectChanges();
@@ -75,7 +77,7 @@ describe('NewsAdminPage', () => {
     expect(request.request.withCredentials).toBe(true);
     expect(request.request.body).toEqual({ title: 'New season', summary: 'Big update.', content: 'Everything that changed.', category: 'event', coverImage: '', status: 'published' });
     request.flush({}, { status: 201, statusText: 'Created' });
-    http.expectOne(NEWS).flush({ articles: [article] });
+    http.expectOne(NEWS).flush({ articles: [article], can: ALL });
     expect(page.selectedNews()).toBeNull();
     expect(lastModal()).toEqual({ title: 'News article saved', message: 'The article is published.', tone: 'success' });
   });
@@ -110,7 +112,7 @@ describe('NewsAdminPage', () => {
     const request = http.expectOne(`${API_URL}/news/n1`);
     expect(request.request.method).toBe('DELETE');
     request.flush({});
-    http.expectOne(NEWS).flush({ articles: [] });
+    http.expectOne(NEWS).flush({ articles: [], can: ALL });
     expect(lastModal()).toEqual({ title: 'Article deleted', message: 'The article was deleted.', tone: 'success' });
     page.requestDeleteNews({ ...loaded, id: 'n2', title: 'Old' });
     lastModal().onConfirm!();
@@ -127,7 +129,7 @@ describe('NewsAdminPage', () => {
     expect(created.request.method).toBe('POST');
     expect(created.request.body).toEqual({ title: 'Event night', message: 'Join us at 21:00.', active: false, showOnHome: true, dismissible: false, startDate: '2026-12-10', endDate: '' });
     created.flush({}, { status: 201, statusText: 'Created' });
-    http.expectOne(NOTICES).flush({ announcements: [announcement] });
+    http.expectOne(NOTICES).flush({ announcements: [announcement], can: ALL });
     expect(lastModal()).toEqual({ title: 'Announcement saved', message: 'The announcement was saved but is not active.', tone: 'success' });
     page.openAnnouncementEditor(announcement);
     page.saveAnnouncement();
@@ -145,14 +147,15 @@ describe('NewsAdminPage', () => {
     const request = http.expectOne(`${API_URL}/announcements/a1`);
     expect(request.request.method).toBe('DELETE');
     request.flush({});
-    http.expectOne(NOTICES).flush({ announcements: [] });
+    http.expectOne(NOTICES).flush({ announcements: [], can: ALL });
     expect(lastModal()).toEqual({ title: 'Announcement deleted', message: 'The announcement was deleted.', tone: 'success' });
   });
 
   it('gives Admin read-only access: no edit buttons and no write request', () => {
     const fixture = create('Admin');
     const page = fixture.componentInstance;
-    expect(page.canManageNews()).toBe(false);
+    expect(page.newsCan()).toEqual(NONE);
+    expect(page.announcementsCan()).toEqual(NONE);
     expect(fixture.nativeElement.textContent).not.toContain('Create article');
     page.openNewsEditor();
     page.newsForm.setValue(newsForm);
@@ -182,7 +185,7 @@ describe('NewsAdminPage', () => {
     expect(lastModal()).toEqual({ title: 'Article not saved', message: 'You do not have permission to publish articles.', tone: 'warning' });
     page.saveNews();
     http.expectOne(`${API_URL}/news`).flush({}, { status: 201, statusText: 'Created' });
-    http.expectOne(NEWS).flush({ articles: [article] });
+    http.expectOne(NEWS).flush({ articles: [article], can: ALL });
     expect(lastModal().title).toBe('News article saved');
   });
 
@@ -230,5 +233,84 @@ describe('NewsAdminPage', () => {
     fixture.componentInstance.openNewsEditor();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('input[formControlName="coverImage"]').getAttribute('placeholder')).toBe('https://');
+  });
+
+  describe('buttons follow the rights sent by the server (can)', () => {
+    const texts = (element: HTMLElement, selector: string) => [...element.querySelectorAll(selector)].map(item => item.textContent!.trim());
+
+    it('reads can from both lists', () => {
+      const newsRights = { create: true, edit: false, delete: true, publish: false };
+      const noticeRights = { create: false, edit: true, delete: false, publish: true };
+      const page = create('Supervisor', newsRights, noticeRights).componentInstance;
+      expect(page.newsCan()).toEqual(newsRights);
+      expect(page.announcementsCan()).toEqual(noticeRights);
+    });
+
+    it('shows each news button only with its own right: Edit without Delete or Create', () => {
+      const fixture = create('Supervisor', { create: false, edit: true, delete: false, publish: false }, NONE);
+      const element = (fixture.nativeElement as HTMLElement);
+      expect(element.querySelector('.admin-actions .btn')).toBeNull(); // no Create article, no Create announcement
+      expect(texts(element, '.news-admin-panel tbody .table-action')).toEqual(['Edit']);
+      const page = fixture.componentInstance;
+      page.requestDeleteNews(page.realNews()[0]);
+      expect(open).not.toHaveBeenCalled();
+      page.openNewsEditor(); // a new article needs the create right
+      page.newsForm.setValue(newsForm);
+      page.saveNews();
+      http.expectNone(`${API_URL}/news`);
+      page.openNewsEditor(page.realNews()[0]); // editing an existing one is allowed
+      page.newsForm.setValue(newsForm);
+      page.saveNews();
+      http.expectOne(`${API_URL}/news/n1`).flush({});
+      http.expectOne(NEWS).flush({ articles: [article], can: { create: false, edit: true, delete: false, publish: false } });
+    });
+
+    it('shows Delete without Edit, and Read only when the user can do neither', () => {
+      const deleteOnly = create('Supervisor', { create: false, edit: false, delete: true, publish: false }, NONE);
+      expect(texts(deleteOnly.nativeElement, '.news-admin-panel tbody .table-action')).toEqual(['Delete']);
+      deleteOnly.componentInstance.newsCan.set(NONE);
+      deleteOnly.detectChanges();
+      expect(texts(deleteOnly.nativeElement, '.news-admin-panel tbody .table-action')).toEqual([]);
+      expect(deleteOnly.nativeElement.querySelector('.news-admin-panel tbody').textContent).toContain('Read only');
+    });
+
+    it('shows each announcement button only with its own right: Create and Delete without Edit', () => {
+      const fixture = create('Supervisor', NONE, { create: true, edit: false, delete: true, publish: false });
+      const element = (fixture.nativeElement as HTMLElement);
+      expect(texts(element, '.admin-actions .btn')).toEqual(['Create announcement']);
+      expect(element.textContent).not.toContain('Create article');
+      const page = fixture.componentInstance;
+      page.openAnnouncementEditor(announcement); // changing an existing one needs the edit right
+      page.saveAnnouncement();
+      http.expectNone(`${API_URL}/announcements/a1`);
+      page.openAnnouncementEditor();
+      page.announcementForm.setValue({ title: ' Event night ', message: ' Join us at 21:00. ', active: false, startDate: '', endDate: '', showOnHome: true, dismissible: true });
+      page.saveAnnouncement();
+      http.expectOne(`${API_URL}/announcements`).flush({}, { status: 201, statusText: 'Created' });
+      http.expectOne(NOTICES).flush({ announcements: [announcement], can: { create: true, edit: false, delete: true, publish: false } });
+      page.requestDeleteAnnouncement(announcement);
+      expect(lastModal().confirmLabel).toBe('Delete');
+    });
+
+    it('allows nothing when the lists cannot be loaded', () => {
+      const fixture = TestBed.createComponent(NewsAdminPage);
+      http.expectOne(NEWS).flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+      http.expectOne(NOTICES).flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+      fixture.detectChanges();
+      const page = fixture.componentInstance;
+      expect(page.newsCan()).toEqual(NONE);
+      expect(page.announcementsCan()).toEqual(NONE);
+      expect(fixture.nativeElement.querySelector('.admin-actions')).toBeNull();
+    });
+
+    it('takes the rights away again when a reload fails', () => {
+      const page = create('Owner').componentInstance;
+      page.requestDeleteNews(page.realNews()[0]);
+      lastModal().onConfirm!();
+      http.expectOne(`${API_URL}/news/n1`).flush({});
+      http.expectOne(NEWS).flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+      expect(page.newsCan()).toEqual(NONE);
+      expect(page.announcementsCan()).toEqual(ALL); // the announcements list was not reloaded
+    });
   });
 });
