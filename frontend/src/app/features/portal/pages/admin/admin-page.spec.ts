@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { API_URL } from '../../../../core/config/api';
 import { DEMO_MODE } from '../../../../core/config/demo-mode';
+import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
 import { AdminPage } from './admin-page';
 
@@ -73,5 +74,42 @@ describe('AdminPage', () => {
     http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('a.admin-module').length).toBe(0);
+  });
+
+  const moduleNames = (element: HTMLElement) => [...element.querySelectorAll('a.admin-module strong')].map(item => item.textContent);
+  const moduleHrefs = (element: HTMLElement) => [...element.querySelectorAll('a.admin-module')].map(item => item.getAttribute('href'));
+
+  it('production: shows only the real admin pages to real staff, each with its own Arabic name', () => {
+    TestBed.inject(LanguageService).setLanguage('ar');
+    const fixture = create('Owner');
+    fixture.componentInstance.demoMode = false; // set before the first render
+    http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
+    fixture.detectChanges();
+    expect(moduleHrefs(fixture.nativeElement)).toEqual(['/admin/players', '/admin/applications', '/admin/bans', '/admin/shop', '/admin/announcements', '/admin/audit']);
+    expect(moduleNames(fixture.nativeElement)).toEqual(['اللاعبون', 'الوايت ليست', 'الحظر', 'المتجر', 'الإعلانات', 'سجل النشاط']);
+  });
+
+  it('production: keeps the English names and routes unchanged', () => {
+    const fixture = create('Moderator');
+    fixture.componentInstance.demoMode = false;
+    http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
+    fixture.detectChanges();
+    expect(moduleNames(fixture.nativeElement)).toEqual(['Players', 'Whitelist', 'Bans', 'Shop', 'Announcements', 'Audit logs']);
+  });
+
+  it('production: a visitor without a staff role sees no link', () => {
+    const fixture = create(null);
+    fixture.componentInstance.demoMode = false;
+    http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
+    fixture.detectChanges();
+    expect(moduleHrefs(fixture.nativeElement)).toEqual([]);
+  });
+
+  it('development: every link shows its own Arabic name', () => {
+    TestBed.inject(LanguageService).setLanguage('ar');
+    const fixture = create('Supervisor');
+    http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
+    fixture.detectChanges();
+    expect(moduleNames(fixture.nativeElement)).toEqual(['اللاعبون', 'الوايت ليست', 'الحظر', 'أدوار ديسكورد', 'المتجر', 'المركبات', 'الأعمال', 'المنازل', 'الإعلانات', 'سجل النشاط', 'تذاكر الدعم', 'خادم FiveM', 'التحليلات', 'التكاملات']);
   });
 });

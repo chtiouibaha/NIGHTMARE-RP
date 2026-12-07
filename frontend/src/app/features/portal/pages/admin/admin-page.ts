@@ -1,12 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
-import { AdminPageKey, DemoAuthService } from '../../../../core/auth/demo-auth.service';
+import { DemoAuthService } from '../../../../core/auth/demo-auth.service';
 import { SessionService } from '../../../../core/auth/session.service';
 import { API_URL } from '../../../../core/config/api';
-import { DEMO_MODE, REAL_ADMIN_PATHS } from '../../../../core/config/demo-mode';
+import { DEMO_MODE } from '../../../../core/config/demo-mode';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
+import { AdminLink, adminLinksFor } from './admin-links';
 
 // Admin dashboard (/admin). Moved out of PortalPage; same stats request, same links, same template and styles.
 // Which links show is only a menu: the backend and the route guards still decide access to each page.
@@ -41,26 +42,11 @@ export class AdminPage {
       });
   }
 
-  private readonly allAdminLinks = [
-    ['/admin/players', 'Players', 'Manage citizen accounts', 'users', 'players'],
-    ['/admin/applications', 'Whitelist', 'Review applications', 'clipboard-check', 'applications'],
-    ['/admin/bans', 'Bans', 'Moderation records', 'shield', 'bans'],
-    ['/admin/roles', 'Discord roles', 'Role mappings', 'users-round', 'roles'],
-    ['/admin/shop', 'Shop', 'Products and catalogue', 'shopping-bag', 'shop-admin'],
-    ['/admin/vehicles', 'Vehicles', 'Vehicle catalogue', 'car-front', 'vehicles'],
-    ['/admin/businesses', 'Businesses', 'Business directory', 'store', 'businesses'],
-    ['/admin/houses', 'Houses', 'Property records', 'house', 'houses'],
-    ['/admin/announcements', 'Announcements', 'Community updates', 'megaphone', 'announcements'],
-    ['/admin/audit', 'Audit logs', 'Administrative activity', 'history', 'audit'],
-    ['/admin/tickets', 'Support tickets', 'Player support conversations', 'ticket', 'tickets'],
-    ['/admin/fivem', 'FiveM server', 'Demo server management', 'server', 'fivem'],
-    ['/admin/analytics', 'Analytics', 'Reports and insights', 'chart', 'analytics'],
-    ['/admin/integrations', 'Integrations', 'Service connection status', 'plug', 'integrations']
-  ];
+  // A field (not the constant) so a test can render the production menu.
+  demoMode = DEMO_MODE;
 
-  get adminLinks() {
+  get adminLinks(): AdminLink[] {
     const realStaff = ['Owner', 'Admin', 'Supervisor', 'Moderator'].includes(this.session.user()?.role ?? '');
-    if (!DEMO_MODE) return realStaff ? this.allAdminLinks.filter(link => REAL_ADMIN_PATHS.includes(link[0])) : [];
-    return this.allAdminLinks.filter(link => realStaff || this.auth.canAccessAdminPage(link[4] as AdminPageKey));
+    return adminLinksFor(this.demoMode, realStaff, key => this.auth.canAccessAdminPage(key));
   }
 }
