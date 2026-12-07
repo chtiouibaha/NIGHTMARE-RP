@@ -125,4 +125,21 @@ describe('LoginPage', () => {
       expect(alertText(element)).toBe('لا يمكن لهذا الحساب تسجيل الدخول. تواصل مع الإدارة إذا كنت تعتقد أن هذا خطأ.');
     });
   });
+
+  it('shows the TEST LOGIN hint only in development, where the switcher exists', () => {
+    const dev = TestBed.createComponent(LoginPage);
+    dev.detectChanges();
+    expect(dev.nativeElement.querySelector('.fine-print').textContent).toContain('TEST LOGIN');
+  });
+
+  it('shows no TEST LOGIN hint and no demo wording in production, in English or Arabic', () => {
+    for (const language of ['en', 'ar'] as const) {
+      TestBed.inject(LanguageService).setLanguage(language);
+      const fixture = TestBed.createComponent(LoginPage);
+      (fixture.componentInstance as { demoMode: boolean }).demoMode = false;
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.fine-print')).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toMatch(/demo|local|sample|test login|تجريب|محلي/i);
+    }
+  });
 });

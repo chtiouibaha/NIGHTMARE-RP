@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { API_URL } from '../../../../core/config/api';
+import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoApplication, DemoAuditEvent, DemoBan, DemoPlayer, DemoUnbanRequest } from '../../../../core/data/demo-store';
 import { DemoModalData, DemoModalService } from '../../../../core/ui/demo-modal.service';
 import { PlayersPage, aggregatePlayerHistory, filterDemoPlayers } from './players-page';
@@ -195,5 +196,15 @@ describe('PlayersPage', () => {
     http.expectOne(`${API_URL}/players/p2/role`).flush({ success: false, message: 'Player not found.' }, { status: 404, statusText: 'Not Found' });
     expect(page.sending()).toBe(false);
     expect(lastModal()).toEqual({ title: 'Role not changed', message: 'Player not found.', tone: 'warning' });
+  });
+
+  it('describes the directory as real player accounts, in English and Arabic', () => {
+    const fixture = create('Owner');
+    const intro = () => fixture.nativeElement.querySelector('.players-toolbar p').textContent;
+    expect(intro()).toBe('Search and review player accounts.');
+    TestBed.inject(LanguageService).setLanguage('ar');
+    fixture.detectChanges();
+    expect(intro()).toBe('ابحث وراجع حسابات اللاعبين.');
+    expect(fixture.nativeElement.querySelector('.players-toolbar').textContent).not.toMatch(/demo|local|sample|test login|تجريب|محلي/i);
   });
 });

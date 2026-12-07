@@ -224,4 +224,11 @@ describe('NewsAdminPage', () => {
     expect(page.sending()).toBe(false);
     expect(lastModal()).toEqual({ title: 'Announcement not deleted', message: 'Announcement not found.', tone: 'warning' });
   });
+
+  it('hints at an https:// link for the cover image, the only kind the backend accepts', () => {
+    const fixture = create('Owner');
+    fixture.componentInstance.openNewsEditor();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[formControlName="coverImage"]').getAttribute('placeholder')).toBe('https://');
+  });
 });

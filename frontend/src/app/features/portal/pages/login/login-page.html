@@ -19,6 +19,6 @@
     @if (authState() === 'error') { <div class="auth-state error-state">{{ tr('Unable to connect to Discord. OAuth2 is not configured.', 'تعذر الاتصال بديسكورد. لم يتم إعداد OAuth2.') }}</div> }
     @if (authState() === 'denied') { <div class="auth-state error-state">{{ tr('Access denied. This is a demonstration state only.', 'تم رفض الوصول. هذه حالة توضيحية فقط.') }}</div> }
     @if (authState() === 'unverified') { <div class="auth-state warn-state">{{ tr('Guild membership could not be verified because Discord is not connected.', 'تعذر التحقق من عضوية السيرفر لأن ديسكورد غير متصل.') }}</div> }
-    <p class="fine-print">{{ tr('Use the TEST LOGIN switcher in the top navigation to sign in with local sample accounts and test roles.', 'استخدم زر TEST LOGIN في الشريط العلوي للدخول بحسابات تجريبية محلية واختبار الأدوار.') }}</p>
+    @if (demoMode) {<p class="fine-print">{{ tr('Use the TEST LOGIN switcher in the top navigation to sign in with local sample accounts and test roles.', 'استخدم زر TEST LOGIN في الشريط العلوي للدخول بحسابات تجريبية محلية واختبار الأدوار.') }}</p>}
   </article>
 </div>

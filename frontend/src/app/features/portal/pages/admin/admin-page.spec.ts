@@ -112,4 +112,37 @@ describe('AdminPage', () => {
     fixture.detectChanges();
     expect(moduleNames(fixture.nativeElement)).toEqual(['اللاعبون', 'الوايت ليست', 'الحظر', 'أدوار ديسكورد', 'المتجر', 'المركبات', 'الأعمال', 'المنازل', 'الإعلانات', 'سجل النشاط', 'تذاكر الدعم', 'خادم FiveM', 'التحليلات', 'التكاملات']);
   });
+
+  it('production: has no sample "System status" panel, so the modules take the full width (English)', () => {
+    TestBed.inject(LanguageService).setLanguage('en');
+    const fixture = create('Owner');
+    fixture.componentInstance.demoMode = false;
+    http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.admin-layout aside')).toBeNull();
+    expect(element.querySelector('.admin-layout')!.classList).toContain('admin-layout--single');
+    expect(element.textContent).not.toMatch(/demo|local|sample|test login|تجريب|محلي/i);
+  });
+
+  it('production: has no sample "System status" panel, so the modules take the full width (Arabic)', () => {
+    TestBed.inject(LanguageService).setLanguage('ar');
+    const fixture = create('Owner');
+    fixture.componentInstance.demoMode = false;
+    http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.admin-layout aside')).toBeNull();
+    expect(element.querySelector('.admin-layout')!.classList).toContain('admin-layout--single');
+    expect(element.textContent).not.toMatch(/demo|local|sample|test login|تجريب|محلي/i);
+  });
+
+  it('development: keeps the sample "System status" panel', () => {
+    const fixture = create('Owner');
+    http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.admin-layout aside h2')!.textContent).toBe('System status');
+    expect(element.querySelector('.admin-layout')!.classList).not.toContain('admin-layout--single');
+  });
 });

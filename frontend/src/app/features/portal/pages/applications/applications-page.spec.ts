@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { API_URL } from '../../../../core/config/api';
+import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalData, DemoModalService } from '../../../../core/ui/demo-modal.service';
 import { ApplicationsPage } from './applications-page';
 
@@ -148,5 +149,15 @@ describe('ApplicationsPage', () => {
     // The backend only changes a pending application (review.service.ts); otherwise the controller answers 404.
     http.expectOne(`${LIST}/a1/reject`).flush({ success: false, message: 'No pending application found.' }, { status: 404, statusText: 'Not Found' });
     expect(lastModal()).toEqual({ title: 'Decision not saved', message: 'No pending application found.', tone: 'warning' });
+  });
+
+  it('has no "Local demo data" note under the real list, in English or Arabic', () => {
+    const fixture = create('Owner');
+    const footer = () => (fixture.nativeElement.querySelector('.table-footer').textContent as string).trim();
+    expect(footer()).toBe('2 applications');
+    TestBed.inject(LanguageService).setLanguage('ar');
+    fixture.detectChanges();
+    expect(footer()).toBe('2 طلبات');
+    expect(fixture.nativeElement.textContent).not.toMatch(/demo|local|sample|test login|تجريب|محلي/i);
   });
 });
