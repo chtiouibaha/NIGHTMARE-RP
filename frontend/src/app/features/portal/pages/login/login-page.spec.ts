@@ -1,13 +1,16 @@
 import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { API_URL } from '../../../../core/config/api';
 import { DEMO_MODE } from '../../../../core/config/demo-mode';
+import { LanguageService } from '../../../../core/i18n/language.service';
 import { LoginPage } from './login-page';
 
 describe('LoginPage', () => {
   beforeEach(() => {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [{ provide: TranslocoService, useValue: { setActiveLang: () => undefined } }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'login', component: LoginPage }]), { provide: TranslocoService, useValue: { setActiveLang: () => undefined } }] });
   });
   afterEach(() => localStorage.clear());
 
@@ -68,5 +71,58 @@ describe('LoginPage', () => {
     expect(element.querySelector('.auth-state')).toBeNull();
     // The real Discord login link is still there.
     expect(element.querySelector('a.btn-primary')!.getAttribute('href')).toBe(`${API_URL}/auth/discord`);
+  });
+
+  describe('real login errors (/login?auth=<result> from the backend)', () => {
+    const open = async (url: string) => {
+      const harness = await RouterTestingHarness.create();
+      const page = await harness.navigateByUrl(url, LoginPage);
+      harness.detectChanges();
+      return { harness, page, element: harness.routeNativeElement as HTMLElement };
+    };
+    const alertText = (element: HTMLElement) => element.querySelector('[role="alert"]')?.textContent ?? null;
+
+    const cases: [string, string][] = [
+      ['discord_denied', 'You cancelled the Discord login.'],
+      ['discord_failed', 'Discord login failed. Please try again.'],
+      ['invalid_state', 'Your login link expired. Please start again.'],
+      ['invalid_issuer', 'Your login link expired. Please start again.'],
+      ['account_inactive', 'This account cannot log in. Contact staff if you think this is a mistake.'],
+      ['too_many_attempts', 'Too many attempts. Wait a few minutes and try again.']
+    ];
+    for (const [result, message] of cases) {
+      it(`shows the message for ${result} and removes ?auth= from the address bar`, async () => {
+        const { element } = await open(`/login?auth=${result}`);
+        expect(alertText(element)).toBe(message);
+        expect(TestBed.inject(Router).url).toBe('/login');
+      });
+    }
+
+    for (const value of ['success', 'constructor', '__proto__', '<img src=x onerror=alert(1)>']) {
+      it(`shows the general message for the unknown value ${JSON.stringify(value)}, never the raw value`, async () => {
+        const { element } = await open(`/login?auth=${encodeURIComponent(value)}`);
+        expect(alertText(element)).toBe('Login failed, please try again.');
+        expect(element.innerHTML).not.toContain('onerror');
+        expect(element.querySelector('img')).toBeNull();
+        expect(TestBed.inject(Router).url).toBe('/login');
+      });
+    }
+
+    it('keeps other query parameters when it removes auth', async () => {
+      await open('/login?auth=discord_denied&lang=ar');
+      expect(TestBed.inject(Router).url).toBe('/login?lang=ar');
+    });
+
+    it('shows nothing and does not change the address without ?auth=', async () => {
+      const { element } = await open('/login');
+      expect(alertText(element)).toBeNull();
+      expect(TestBed.inject(Router).url).toBe('/login');
+    });
+
+    it('shows the message in Arabic', async () => {
+      TestBed.inject(LanguageService).setLanguage('ar');
+      const { element } = await open('/login?auth=account_inactive');
+      expect(alertText(element)).toBe('لا يمكن لهذا الحساب تسجيل الدخول. تواصل مع الإدارة إذا كنت تعتقد أن هذا خطأ.');
+    });
   });
 });

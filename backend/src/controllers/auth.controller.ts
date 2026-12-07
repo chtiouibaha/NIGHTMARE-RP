@@ -2,7 +2,6 @@ import type { Request, Response, NextFunction } from "express";
 import { timingSafeEqual } from "node:crypto";
 
 import { buildDiscordAuthorizationUrl } from "../config/discord.js";
-import { getFrontendOrigin } from "../config/env.js";
 import {
   createOAuthState,
   consumeOAuthState
@@ -30,16 +29,10 @@ import {
   createAccessToken
 } from "../services/token.service.js";
 
-const redirectToFrontend = (
-  res: Response,
-  result: string
-): void => {
-  const redirectUrl = new URL("/", getFrontendOrigin());
-
-  redirectUrl.searchParams.set("auth", result);
-
-  res.redirect(302, redirectUrl.toString());
-};
+import {
+  redirectLoginFailure,
+  redirectLoginSuccess
+} from "../utils/auth-redirect.js";
 
 const safeCompare = (
   first: string,
@@ -94,10 +87,10 @@ export const startDiscordLogin = async (
 };
 
 // GET /api/auth/discord/callback
+// Every outcome is a redirect to the site, never a JSON error on the API address.
 export const handleDiscordCallback = async (
   req: Request,
-  res: Response,
-  next: NextFunction
+  res: Response
 ): Promise<void> => {
   try {
     const code = getSingleQueryParam(req, "code");
@@ -113,7 +106,7 @@ export const handleDiscordCallback = async (
       providerError === undefined
     ) {
       clearOAuthStateCookie(res);
-      redirectToFrontend(res, "discord_failed");
+      redirectLoginFailure(res, "discord_failed");
       return;
     }
 
@@ -126,7 +119,7 @@ export const handleDiscordCallback = async (
       !safeCompare(state, stateCookie)
     ) {
       clearOAuthStateCookie(res);
-      redirectToFrontend(res, "invalid_state");
+      redirectLoginFailure(res, "invalid_state");
       return;
     }
 
@@ -136,24 +129,24 @@ export const handleDiscordCallback = async (
     clearOAuthStateCookie(res);
 
     if (!validState) {
-      redirectToFrontend(res, "invalid_state");
+      redirectLoginFailure(res, "invalid_state");
       return;
     }
 
     // Verify Discord is the authorization server.
     if (issuer !== "https://discord.com") {
-      redirectToFrontend(res, "invalid_issuer");
+      redirectLoginFailure(res, "invalid_issuer");
       return;
     }
 
     // Handle user cancellation or provider errors.
     if (providerError) {
-      redirectToFrontend(res, "discord_denied");
+      redirectLoginFailure(res, "discord_denied");
       return;
     }
 
     if (!code) {
-      redirectToFrontend(res, "discord_failed");
+      redirectLoginFailure(res, "discord_failed");
       return;
     }
 
@@ -167,7 +160,7 @@ export const handleDiscordCallback = async (
 
     // Do not create sessions for inactive accounts.
     if (user.accountStatus !== "active") {
-      redirectToFrontend(res, "account_inactive");
+      redirectLoginFailure(res, "account_inactive");
       return;
     }
 
@@ -178,10 +171,20 @@ export const handleDiscordCallback = async (
     setAccessTokenCookie(res, accessToken);
 
     // Redirect without exposing the token in the URL.
-    redirectToFrontend(res, "success");
+    redirectLoginSuccess(res);
 
   } catch (error) {
     clearOAuthStateCookie(res);
-    next(error);
+
+    // Log only the error name and message: never the URL, the OAuth code,
+    // the state, tokens or cookies.
+    const { name, message } =
+      error instanceof Error
+        ? error
+        : { name: "UnknownError", message: "A non-error value was thrown." };
+
+    console.error(`Discord login callback failed: ${name}: ${message}`);
+
+    redirectLoginFailure(res, "discord_failed");
   }
 };

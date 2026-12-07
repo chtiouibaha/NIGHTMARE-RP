@@ -4,6 +4,7 @@
     <span class="eyebrow">{{ tr('PLAYER ACCOUNT', 'حساب اللاعب') }}</span>
     <h2>{{ tr('Sign in to NIGHTMARE', 'تسجيل الدخول إلى نايت مير') }}</h2>
     <p>{{ tr('Use Discord to access your player hub, whitelist application and purchase history.', 'استخدم ديسكورد للوصول إلى حساب اللاعب وطلبات الوايت ليست وسجل المشتريات.') }}</p>
+    @if (loginError(); as message) { <div class="auth-state error-state" role="alert">{{ tr(message.en, message.ar) }}</div> }
     <a class="btn btn-primary full" [href]="discordLoginUrl">{{ tr('Continue with Discord', 'المتابعة عبر ديسكورد') }}</a>
     @if (demoMode) {
       <div class="auth-preview-controls">
