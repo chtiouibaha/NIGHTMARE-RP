@@ -1,0 +1,43 @@
+// Styles used only by the staff ticket queue (/admin/tickets). Every class here starts with tka- so no shared
+// portal style is changed; shared classes (panel, btn, status-tag, eyebrow, error, table-action) come from the global styles.
+:host {display:block}
+.tka-toolbar {display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.tka-toolbar p {margin:4px 0 0;font-size:12px;color:var(--color-text-secondary)}
+.tka-filters {display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.tka-filters label {display:grid;gap:5px;font-size:12px;min-width:160px}
+.tka-layout {display:grid;grid-template-columns:minmax(0, 0.9fr) minmax(0, 1.4fr);gap:20px;align-items:start}
+.tka-side {display:grid;gap:20px;min-width:0}
+.tka-note {margin:0;font-size:12px;color:var(--color-text-secondary)}
+.tka-own-note {margin-bottom:12px}
+.tka-error {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tka-error p {margin:0;font-size:12px;color:var(--color-text-secondary)}
+.tka-items {list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tka-item {width:100%;display:grid;gap:5px;padding:12px;border:1px solid var(--color-border);border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.tka-item:hover, .tka-item:focus-visible {border-color:var(--color-text-muted)}
+.tka-item-active {border-color:#8b101c;background:rgba(139, 16, 28, 0.12)}
+.tka-item-head {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tka-item-subject {font-weight:700;overflow-wrap:anywhere}
+.tka-item small {font-size:11px;color:var(--color-text-muted);overflow-wrap:anywhere}
+.tka-more {margin-top:12px;width:100%}
+.tka-more-error {margin:10px 0 0}
+.tka-detail-subject {overflow-wrap:anywhere}
+.tka-meta {display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:10px;margin-bottom:14px}
+.tka-meta div {display:grid;gap:3px;font-size:12px}
+.tka-meta span {color:var(--color-text-muted)}
+.tka-meta strong {overflow-wrap:anywhere}
+.tka-conversation {list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px}
+.tka-msg {padding:12px;border:1px solid var(--color-border);border-radius:10px}
+.tka-msg-staff {border-color:#8b101c;background:rgba(139, 16, 28, 0.1)}
+.tka-msg-head {display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}
+.tka-msg-head small, .tka-role {font-size:11px;color:var(--color-text-muted)}
+// Plain text: line breaks typed by the player or staff are kept, nothing is read as HTML.
+.tka-body {margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.tka-reply, .tka-control {display:grid;gap:6px;margin-bottom:14px}
+.tka-count {font-size:11px;color:var(--color-text-muted)}
+.tka-inline {display:flex;gap:8px;flex-wrap:wrap}
+.tka-inline select {flex:1;min-width:150px}
+.tka-actions {display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.tka-controls {display:grid;gap:4px;padding-top:14px;margin-top:4px;border-top:1px solid var(--color-border)}
+.tka-action-error {margin:0 0 12px}
+@media (max-width: 900px) {.tka-layout {grid-template-columns:1fr}}
+@media (max-width: 520px) {.tka-meta {grid-template-columns:1fr}}

@@ -85,8 +85,8 @@ describe('AdminPage', () => {
     fixture.componentInstance.demoMode = false; // set before the first render
     http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
     fixture.detectChanges();
-    expect(moduleHrefs(fixture.nativeElement)).toEqual(['/admin/players', '/admin/applications', '/admin/bans', '/admin/shop', '/admin/announcements', '/admin/audit']);
-    expect(moduleNames(fixture.nativeElement)).toEqual(['اللاعبون', 'الوايت ليست', 'الحظر', 'المتجر', 'الإعلانات', 'سجل النشاط']);
+    expect(moduleHrefs(fixture.nativeElement)).toEqual(['/admin/players', '/admin/applications', '/admin/bans', '/admin/shop', '/admin/announcements', '/admin/audit', '/admin/tickets']);
+    expect(moduleNames(fixture.nativeElement)).toEqual(['اللاعبون', 'الوايت ليست', 'الحظر', 'المتجر', 'الإعلانات', 'سجل النشاط', 'تذاكر الدعم']);
   });
 
   it('production: keeps the English names and routes unchanged', () => {
@@ -94,7 +94,7 @@ describe('AdminPage', () => {
     fixture.componentInstance.demoMode = false;
     http.expectOne(`${API_URL}/dashboard/stats`).flush({ stats });
     fixture.detectChanges();
-    expect(moduleNames(fixture.nativeElement)).toEqual(['Players', 'Whitelist', 'Bans', 'Shop', 'Announcements', 'Audit logs']);
+    expect(moduleNames(fixture.nativeElement)).toEqual(['Players', 'Whitelist', 'Bans', 'Shop', 'Announcements', 'Audit logs', 'Support tickets']);
   });
 
   it('production: a visitor without a staff role sees no link', () => {

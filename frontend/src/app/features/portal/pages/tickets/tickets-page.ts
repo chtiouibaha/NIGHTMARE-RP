@@ -6,18 +6,18 @@ import { API_URL } from '../../../../core/config/api';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
 import { sendOnce } from '../../../../core/ui/send-once';
+import { TICKET_CATEGORIES, TicketCategory, TicketStatus, ticketCategoryLabel, ticketStatusLabel } from './ticket-labels';
 
 // GET /tickets/mine and GET /tickets/mine/:id as the backend sends them: your own tickets only.
 // A message only says whether it came from staff, never who: the page shows "Staff".
-export type TicketCategory = 'general' | 'player_report' | 'bug' | 'technical' | 'other';
-export type TicketStatus = 'open' | 'answered' | 'closed';
+export type { TicketCategory, TicketStatus } from './ticket-labels';
 export interface TicketSummary { id: string; reference: string; subject: string; category: TicketCategory; status: TicketStatus; messageCount: number; createdAt: string; lastMessageAt: string; closedAt: string | null; }
 export interface TicketMessage { id: string; fromStaff: boolean; body: string; createdAt: string; }
 export interface TicketDetail extends TicketSummary { messages: TicketMessage[]; }
 
 // The same limits as the server (backend/src/models/Ticket.ts). The server checks them again.
 export const TICKET_FORM_LIMITS = { subjectMin: 3, subjectMax: 120, firstMessageMin: 20, messageMax: 2000 } as const;
-export const TICKET_CATEGORIES: readonly TicketCategory[] = ['general', 'player_report', 'bug', 'technical', 'other'];
+export { TICKET_CATEGORIES } from './ticket-labels';
 
 type LoadState = 'idle' | 'loading' | 'loaded' | 'error';
 const TICKETS = `${API_URL}/tickets/mine`;
@@ -87,21 +87,9 @@ export class TicketsPage {
 
   tr(en: string | number, ar: string | number): string { return this.language.tr(en, ar); }
 
-  categoryLabel(category: TicketCategory): string {
-    switch (category) {
-      case 'general': return this.tr('General', 'عام');
-      case 'player_report': return this.tr('Player report', 'بلاغ عن لاعب');
-      case 'bug': return this.tr('Bug report', 'بلاغ عن خلل');
-      case 'technical': return this.tr('Technical support', 'دعم تقني');
-      default: return this.tr('Other', 'أخرى');
-    }
-  }
-
-  statusLabel(status: TicketStatus): string {
-    if (status === 'open') return this.tr('Open', 'مفتوحة');
-    if (status === 'answered') return this.tr('Answered', 'تمت الإجابة');
-    return this.tr('Closed', 'مغلقة');
-  }
+  private readonly t = (en: string, ar: string) => this.language.tr(en, ar);
+  categoryLabel(category: TicketCategory): string { return ticketCategoryLabel(category, this.t); }
+  statusLabel(status: TicketStatus): string { return ticketStatusLabel(status, this.t); }
 
   // ---- List ----
 

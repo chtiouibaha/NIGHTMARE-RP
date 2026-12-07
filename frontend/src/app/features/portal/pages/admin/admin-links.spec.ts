@@ -25,7 +25,7 @@ const allowNone = () => false;
 describe('adminLinksFor', () => {
   it('production: real staff see only the real admin pages, each with its own English and Arabic name', () => {
     const links = adminLinksFor(false, true, allowNone);
-    expect(links.map(link => link.path)).toEqual(['/admin/players', '/admin/applications', '/admin/bans', '/admin/shop', '/admin/announcements', '/admin/audit']);
+    expect(links.map(link => link.path)).toEqual(['/admin/players', '/admin/applications', '/admin/bans', '/admin/shop', '/admin/announcements', '/admin/audit', '/admin/tickets']);
     for (const link of links) {
       expect(REAL_ADMIN_PATHS).toContain(link.path);
       expect([link.name, link.nameAr]).toEqual(EXPECTED[link.path]);

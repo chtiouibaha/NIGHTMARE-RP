@@ -25,6 +25,8 @@ import { PlayersPage } from './pages/players/players-page';
 import { HubPage } from './pages/hub/hub-page';
 import { BansPage } from './pages/bans/bans-page';
 import { TicketsPage } from './pages/tickets/tickets-page';
+import { TicketsAdminPage } from './pages/tickets-admin/tickets-admin-page';
+import { ticketsPageHeader } from './pages/tickets/ticket-labels';
 import { ShopPage } from './pages/shop/shop-page';
 import { ProductPage } from './pages/shop/product-page';
 import { CartPage } from './pages/cart/cart-page';
@@ -64,7 +66,7 @@ export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 
 @Component({
   selector: 'nr-portal-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage, CartPage, CheckoutPage, HubPage, TicketsPage],
+  imports: [CommonModule, RouterLink, ReactiveFormsModule, NewsPage, NewsDetailPage, AuditPage, LoginPage, WhitelistPage, AdminPage, ApplicationsPage, ShopAdminPage, NewsAdminPage, PlayersPage, BansPage, ShopPage, ProductPage, CartPage, CheckoutPage, HubPage, TicketsPage, TicketsAdminPage],
   templateUrl: './portal-page.html',
   styleUrl: './portal-page.scss'
 })
@@ -193,7 +195,7 @@ export class PortalPage {
       houses: ['House management', 'Property directory', 'Sample property records for administration.'],
       announcements: ['News', 'Community communication', 'Create, edit, publish and delete news articles. Homepage notices are managed below.'],
       audit: ['Audit logs', 'Administrative activity', 'Read-only journal of administrative actions recorded by the server.'],
-      tickets: ['Support tickets', 'Help desk', 'Local player and staff support conversations.'],
+      tickets: ticketsPageHeader(this.ticketMode(), (en, ar) => this.tr(en, ar)),
       fivem: ['FiveM server', 'Server management', 'Read-only demo telemetry for the NIGHTMARE RP FiveM server.'],
       analytics: ['Admin analytics', 'Reports and insights', 'Aggregated insights calculated from available local demo records.'],
       integrations: ['Integration status', 'Connected services', 'All integrations are currently in preview mode and are not connected.']

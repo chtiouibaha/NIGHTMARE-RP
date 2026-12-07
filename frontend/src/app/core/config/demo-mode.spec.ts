@@ -11,9 +11,12 @@ describe('isRealAdminPath', () => {
     expect(isRealAdminPath('/admin/bans/')).toBe(true);
   });
 
-  it('rejects demo pages and the player tickets page', () => {
+  it('rejects demo pages and the player tickets page (not an admin path)', () => {
     expect(isRealAdminPath('/admin/vehicles')).toBe(false);
-    expect(isRealAdminPath('/admin/tickets')).toBe(false);
     expect(isRealAdminPath('/tickets')).toBe(false);
+  });
+
+  it('treats the staff ticket queue as a real admin page (T-d)', () => {
+    expect(isRealAdminPath('/admin/tickets')).toBe(true);
   });
 });
