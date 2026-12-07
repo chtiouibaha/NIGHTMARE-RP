@@ -11,6 +11,7 @@ import announcementRoutes from "./routes/announcement.routes.js";
 import auditRoutes from "./routes/audit.routes.js";
 import shopRoutes from "./routes/shop.routes.js";
 import whitelistRoutes from "./routes/whitelist.routes.js";
+import ticketRoutes from "./routes/ticket.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware.js";
 
 // The Express app: middleware, routes and error handlers. Importing it loads no .env file,
@@ -43,6 +44,7 @@ app.use("/api/audit-logs", auditRoutes);
 app.use("/api/shop", shopRoutes);
 
 app.use("/api/whitelist", whitelistRoutes);
+app.use("/api/tickets", ticketRoutes);
 
 app.get("/", (_req, res) => {
   res.json({

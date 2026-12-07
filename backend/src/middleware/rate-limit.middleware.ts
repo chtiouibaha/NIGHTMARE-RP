@@ -32,3 +32,24 @@ export const applicationLimiter = createLimiter(10);
 
 // Public pages (news, homepage notices): generous, but stops floods.
 export const publicLimiter = createLimiter(300);
+
+// Per logged-in account, not per IP: one player cannot flood the system, and two players
+// (even behind the same IP) never share a count. Place it after authenticate and requirePermission.
+// Every request counts, refused ones included. Counts live in memory: a restart resets them,
+// so the database caps (open tickets, messages per ticket) still apply.
+const createAccountLimiter = (windowMs: number, limit: number) =>
+  rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    keyGenerator: req => `user:${req.user?.id ?? "none"}`,
+    message: {
+      success: false,
+      message: "Too many requests. Please try again later."
+    }
+  });
+
+// Support tickets: 5 new tickets per hour, 30 replies per 15 minutes, per player.
+export const ticketCreateLimiter = createAccountLimiter(60 * 60 * 1000, 5);
+export const ticketReplyLimiter = createAccountLimiter(15 * 60 * 1000, 30);
