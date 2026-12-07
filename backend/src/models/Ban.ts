@@ -39,6 +39,9 @@ const banSchema = new Schema<IBan>(
   { timestamps: true, versionKey: false }
 );
 
+// A player's bans, newest first (player history).
+banSchema.index({ userId: 1, createdAt: -1 });
+
 // One active ban per user.
 banSchema.index(
   { userId: 1 },

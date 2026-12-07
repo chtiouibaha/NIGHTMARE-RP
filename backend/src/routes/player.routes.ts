@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import {
+  getHistory,
   getPlayers,
   updatePlayerRole
 } from "../controllers/player.controller.js";
@@ -12,6 +13,9 @@ const router = Router();
 
 // List players (requires Players:View).
 router.get("/", authenticate, requirePermission("Players", "View"), getPlayers);
+
+// One player's applications, bans and audit events (requires Players:View; each section its own View permission).
+router.get("/:id/history", authenticate, requirePermission("Players", "View"), getHistory);
 
 // Change a player's role (Owner only: Roles & Permissions:Manage).
 router.patch(

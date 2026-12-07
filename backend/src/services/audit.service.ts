@@ -13,8 +13,14 @@ import { User } from "../models/User.js";
 export const AUDIT_PAGE_SIZE = 200;
 export const AUDIT_MAX_PAGE = 500;
 
-// Only the Owner sees role changes in the journal.
+// Only the Owner sees role changes (in the journal and in a player's history).
 const OWNER_ONLY_ACTIONS: AuditAction[] = ["player.role_changed"];
+
+// The part of an audit query that hides Owner-only entries from everyone else.
+export const visibleAuditFilter = (
+  viewerRole: string | undefined
+): { actionType?: { $nin: AuditAction[] } } =>
+  viewerRole === "Owner" ? {} : { actionType: { $nin: OWNER_ONLY_ACTIONS } };
 
 export interface AuditEntryInput {
   // Leave empty for actions done by the system.
@@ -45,8 +51,7 @@ export const actorRoleOf = async (actorId: string): Promise<string> => {
 
 export const listAuditLogs = async (viewerId: string, page: number) => {
   const viewer = await User.findById(viewerId).select("role").lean();
-  const filter =
-    viewer?.role === "Owner" ? {} : { actionType: { $nin: OWNER_ONLY_ACTIONS } };
+  const filter = visibleAuditFilter(viewer?.role);
 
   // One extra row tells us whether an older page exists.
   const rows = await AuditLog.find(filter)

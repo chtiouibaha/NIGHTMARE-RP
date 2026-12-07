@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import mongoose from "mongoose";
 import { z } from "zod";
 
 import {
@@ -6,6 +7,7 @@ import {
   changePlayerRole,
   listPlayers
 } from "../services/player.service.js";
+import { getPlayerHistory } from "../services/player-history.service.js";
 
 // GET /api/players
 export const getPlayers = async (
@@ -82,6 +84,41 @@ export const updatePlayerRole = async (
     }
 
     res.status(200).json({ success: true, role: parsed.data.role });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/players/:id/history  (Players:View; each section also needs its own View permission)
+export const getHistory = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const viewerId = req.user?.id;
+
+    if (!viewerId) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    const playerId = String(req.params.id);
+
+    if (!mongoose.isValidObjectId(playerId)) {
+      res.status(400).json({ success: false, message: "Invalid player id." });
+      return;
+    }
+
+    const history = await getPlayerHistory(playerId, viewerId);
+
+    if (!history) {
+      res.status(404).json({ success: false, message: "Player not found." });
+      return;
+    }
+
+    res.set("Cache-Control", "no-store");
+    res.status(200).json({ success: true, history });
   } catch (error) {
     next(error);
   }

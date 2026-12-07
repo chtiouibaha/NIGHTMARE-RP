@@ -1,51 +1,24 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { StaffPlayersService } from '../../../../core/admin/staff-players.service';
 import { SessionService } from '../../../../core/auth/session.service';
+import { Subscription } from 'rxjs';
 import { API_URL } from '../../../../core/config/api';
-import { DemoApplication, DemoAuditEvent, DemoBan, DemoPlayer, DemoStore, DemoUnbanRequest, PlayerAccountStatus, PlayerWhitelistStatus } from '../../../../core/data/demo-store';
+import { DemoPlayer, PlayerAccountStatus, PlayerWhitelistStatus } from '../../../../core/data/demo-store';
 import { LanguageService } from '../../../../core/i18n/language.service';
 import { DemoModalService } from '../../../../core/ui/demo-modal.service';
 import { sendOnce } from '../../../../core/ui/send-once';
 
 type PlayerSortKey = 'name' | 'registeredAt' | 'lastActivity';
 
-export interface PlayerHistoryEntry {
-  id: string;
-  eventType: string;
-  description: string;
-  timestamp: string;
-  staffMember?: string;
-  outcome?: string;
-}
-
-export function aggregatePlayerHistory(player: DemoPlayer, applications: DemoApplication[], bans: DemoBan[], unbanRequests: DemoUnbanRequest[], auditEvents: DemoAuditEvent[]): PlayerHistoryEntry[] {
-  const entries: PlayerHistoryEntry[] = [];
-  const playerApplications = applications.filter(application => application.playerId === player.id);
-  const playerBans = bans.filter(ban => ban.playerId === player.id);
-  const playerUnbanRequests = unbanRequests.filter(request => request.playerId === player.id);
-  const relatedAuditEvents = auditEvents.filter(event => event.targetType === 'Player' && event.targetId === player.id
-    || event.targetType === 'Application' && playerApplications.some(application => application.id === event.targetId)
-    || event.targetType === 'Ban' && playerBans.some(ban => ban.id === event.targetId)
-    || event.targetType === 'UnbanRequest' && playerUnbanRequests.some(request => request.id === event.targetId));
-
-  for (const application of playerApplications) {
-    entries.push({ id: `${application.id}-submitted`, eventType: 'Whitelist application', description: `Application submitted by ${application.applicantName}`, timestamp: application.applicationDate, outcome: application.status });
-    if (application.status !== 'Pending') entries.push({ id: `${application.id}-reviewed`, eventType: 'Whitelist review', description: `${application.decision || application.status} whitelist application`, timestamp: application.reviewDate, staffMember: application.reviewer, outcome: application.status });
-  }
-  for (const ban of playerBans) entries.push({ id: ban.id, eventType: 'Ban', description: ban.reason, timestamp: ban.startDate, staffMember: ban.staffMember, outcome: `${ban.type} · ${ban.status}` });
-  for (const request of playerUnbanRequests) {
-    entries.push({ id: `${request.id}-submitted`, eventType: 'Unban request', description: request.reason, timestamp: request.submissionDate, outcome: request.status });
-    if (request.status !== 'Pending') entries.push({ id: `${request.id}-reviewed`, eventType: 'Unban decision', description: request.decisionNotes || `${request.status} unban request`, timestamp: request.reviewDate, staffMember: request.reviewer, outcome: request.status });
-  }
-  for (const event of relatedAuditEvents) {
-    const duplicateReview = (event.targetType === 'Application' && event.actionType.startsWith('Whitelist ')) || (event.targetType === 'UnbanRequest' && event.actionType.startsWith('Unban '));
-    if (!duplicateReview) entries.push({ id: event.id, eventType: event.actionType, description: event.description, timestamp: event.timestamp, staffMember: `${event.actorName} · ${event.actorRole}`, outcome: event.status });
-  }
-  if (!playerApplications.length) player.whitelistHistory.forEach((entry, index) => entries.push({ id: `${player.id}-whitelist-${index}`, eventType: 'Whitelist history', description: entry, timestamp: 'Unavailable' }));
-  if (!playerBans.length && !playerUnbanRequests.length) player.moderationHistory.filter(entry => entry !== 'No moderation records').forEach((entry, index) => entries.push({ id: `${player.id}-moderation-${index}`, eventType: 'Moderation history', description: entry, timestamp: 'Unavailable' }));
-  return entries.sort((left, right) => (Date.parse(right.timestamp) || 0) - (Date.parse(left.timestamp) || 0));
-}
+// GET /players/:id/history as the backend sends it: at most 50 entries per section, newest first.
+// "total" is the true number. A section is null when your role may not see it.
+export interface HistorySection<T> { items: T[]; total: number; hasMore: boolean; }
+export interface HistoryApplication { id: string; status: 'pending' | 'approved' | 'rejected'; characterName: string; createdAt: string; reviewedAt: string | null; reviewer: string | null; }
+export interface HistoryBan { id: string; reason: string; type: 'temporary' | 'permanent'; status: 'active' | 'lifted' | 'expired'; startsAt: string; expiresAt: string | null; liftedAt: string | null; }
+export interface HistoryAuditEvent { id: string; action: string; isSystem: boolean; actorName: string | null; createdAt: string; }
+export interface PlayerHistory { applications: HistorySection<HistoryApplication> | null; bans: HistorySection<HistoryBan> | null; audit: HistorySection<HistoryAuditEvent> | null; }
+export type HistoryState = 'idle' | 'loading' | 'error' | 'loaded';
 
 export function filterDemoPlayers(
   players: DemoPlayer[],
@@ -82,7 +55,6 @@ export class PlayersPage {
   private readonly http = inject(HttpClient);
   private readonly language = inject(LanguageService);
   private readonly modal = inject(DemoModalService);
-  private readonly store = inject(DemoStore);
   private readonly staffPlayers = inject(StaffPlayersService);
   readonly session = inject(SessionService);
 
@@ -101,6 +73,16 @@ export class PlayersPage {
   readonly assignableRoles = ['Admin', 'Supervisor', 'Moderator', 'Whitelisted Citizen', 'Citizen'];
   readonly roleChoice = signal('');
   readonly isOwner = computed(() => this.session.user()?.role === 'Owner');
+  // The open profile's history: one signal for the answer, one for where the request stands.
+  readonly history = signal<PlayerHistory | null>(null);
+  readonly historyState = signal<HistoryState>('idle');
+  // The active ban, else the newest one. Null when there is none (or bans are hidden from this role).
+  readonly currentBan = computed(() => {
+    const bans = this.history()?.bans?.items ?? [];
+    return bans.find(ban => ban.status === 'active') ?? bans[0] ?? null;
+  });
+  // The history request in flight, so opening another player (or closing) can cancel it.
+  private historyRequest: Subscription | null = null;
 
   readonly playerRoles = computed(() => [...new Set(this.realPlayers().map(player => player.role))]);
   readonly filteredPlayers = computed(() => {
@@ -114,6 +96,7 @@ export class PlayersPage {
 
   constructor() {
     this.staffPlayers.load();
+    inject(DestroyRef).onDestroy(() => this.historyRequest?.unsubscribe());
   }
 
   tr(en: string | number, ar: string | number): string { return this.language.tr(en, ar); }
@@ -127,20 +110,39 @@ export class PlayersPage {
     this.playerSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' });
   }
   setPlayerPage(page: number): void { this.playerPage.set(Math.min(Math.max(page, 1), this.playerPageCount())); }
-  openPlayerDetails(player: DemoPlayer): void { this.roleChoice.set(''); this.selectedPlayer.set(player); }
-  closePlayerDetails(): void { this.selectedPlayer.set(null); }
-  playerHistory(player: DemoPlayer): PlayerHistoryEntry[] { return aggregatePlayerHistory(player, this.store.applications(), this.store.bans(), this.store.unbanRequests(), this.store.getVisibleAuditEvents()); }
-  playerApplications(player: DemoPlayer): number { return this.store.applications().filter(application => application.playerId === player.id).length; }
-  playerBans(player: DemoPlayer): DemoBan[] { return this.store.bans().filter(ban => ban.playerId === player.id); }
-  playerAuditCount(player: DemoPlayer): number { return this.store.getVisibleAuditEvents().filter(event => this.playerRelatedAuditEvent(event, player)).length; }
-  playerBanStatus(player: DemoPlayer): string { const bans = this.playerBans(player); return bans.find(ban => ban.status === 'Active')?.status ?? bans[0]?.status ?? 'Unavailable'; }
-  private playerRelatedAuditEvent(event: DemoAuditEvent, player: DemoPlayer): boolean {
-    return event.targetType === 'Player' && event.targetId === player.id
-      || event.targetType === 'Application' && this.store.applications().some(application => application.id === event.targetId && application.playerId === player.id)
-      || event.targetType === 'Ban' && this.store.bans().some(ban => ban.id === event.targetId && ban.playerId === player.id)
-      || event.targetType === 'UnbanRequest' && this.store.unbanRequests().some(request => request.id === event.targetId && request.playerId === player.id);
+  openPlayerDetails(player: DemoPlayer): void { this.roleChoice.set(''); this.selectedPlayer.set(player); this.loadHistory(player.id); }
+  closePlayerDetails(): void { this.cancelHistory(); this.selectedPlayer.set(null); }
+  retryHistory(): void { const player = this.selectedPlayer(); if (player) this.loadHistory(player.id); }
+  // The total of a section, or "Not available for your role" when the server sent it as null.
+  sectionTotal(section: HistorySection<unknown> | null | undefined): string {
+    return section ? String(section.total) : this.tr('Not available for your role', 'غير متاح لدورك');
   }
 
+  // Loads the history once per opened profile. The previous request is cancelled first, and an answer
+  // for a player who is no longer open is ignored, so player A's history never appears on player B.
+  private loadHistory(playerId: string): void {
+    this.cancelHistory();
+    this.historyState.set('loading');
+    this.historyRequest = this.http
+      .get<{ history: PlayerHistory }>(`${API_URL}/players/${playerId}/history`, { withCredentials: true })
+      .subscribe({
+        next: response => {
+          if (this.selectedPlayer()?.id !== playerId) return;
+          this.history.set(response.history);
+          this.historyState.set('loaded');
+        },
+        error: () => {
+          if (this.selectedPlayer()?.id !== playerId) return;
+          this.historyState.set('error');
+        }
+      });
+  }
+  private cancelHistory(): void {
+    this.historyRequest?.unsubscribe();
+    this.historyRequest = null;
+    this.history.set(null);
+    this.historyState.set('idle');
+  }
   canChangeRole(player: DemoPlayer): boolean {
     return this.isOwner() && player.role !== 'Owner' && player.id !== this.session.user()?.id;
   }
@@ -157,7 +159,7 @@ export class PlayersPage {
       confirmLabel: 'Change role',
       onConfirm: () => sendOnce(this.sending, () => this.http.patch(`${API_URL}/players/${player.id}/role`, { role }, { withCredentials: true }), {
         next: () => {
-          this.selectedPlayer.set(null);
+          this.closePlayerDetails();
           this.roleChoice.set('');
           this.staffPlayers.load();
           this.modal.open({ title: 'Role changed', message: `${player.name} is now ${role}.`, tone: 'success' });

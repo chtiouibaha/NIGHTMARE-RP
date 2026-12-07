@@ -34,6 +34,9 @@ const whitelistApplicationSchema = new Schema<IWhitelistApplication>(
   { timestamps: true, versionKey: false }
 );
 
+// A player's applications, newest first (player history).
+whitelistApplicationSchema.index({ userId: 1, createdAt: -1 });
+
 // One pending application per user.
 whitelistApplicationSchema.index(
   { userId: 1 },

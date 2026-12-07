@@ -4,11 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { API_URL } from '../../../../core/config/api';
 import { LanguageService } from '../../../../core/i18n/language.service';
-import { DemoApplication, DemoAuditEvent, DemoBan, DemoPlayer, DemoUnbanRequest } from '../../../../core/data/demo-store';
+import { DemoPlayer } from '../../../../core/data/demo-store';
 import { DemoModalData, DemoModalService } from '../../../../core/ui/demo-modal.service';
-import { PlayersPage, aggregatePlayerHistory, filterDemoPlayers } from './players-page';
+import { PlayersPage, filterDemoPlayers } from './players-page';
 
-// The two blocks below moved unchanged from portal-page.spec.ts (only the import changed).
+// The block below moved unchanged from portal-page.spec.ts (only the import changed).
 const players: DemoPlayer[] = [
   { id: '1', name: 'Alex Morgan', discord: 'alexm#2041', citizenId: 'NR-1001', registeredAt: '12 Oct 2026', whitelistStatus: 'Whitelisted', accountStatus: 'Active', role: 'Admin', lastActivity: '24 Nov 2026', whitelistHistory: [], moderationHistory: [] },
   { id: '2', name: 'Taylor Reed', discord: 'treed#5301', citizenId: 'NR-1003', registeredAt: '10 Oct 2026', whitelistStatus: 'Whitelisted', accountStatus: 'Active', role: 'Moderator', lastActivity: '22 Nov 2026', whitelistHistory: [], moderationHistory: [] },
@@ -34,23 +34,6 @@ describe('player management filtering', () => {
   });
 });
 
-describe('player profile history aggregation', () => {
-  const player: DemoPlayer = { id: 'player-1', name: 'Morgan Hayes', discord: 'mhayes#1204', discordId: 'discord-1', citizenId: 'NR-2001', registeredAt: '08 Oct 2026', whitelistStatus: 'Whitelisted', accountStatus: 'Active', role: 'Citizen', lastActivity: '03 Dec 2026', whitelistHistory: [], moderationHistory: [] };
-  const application: DemoApplication = { id: 'APP-1', playerId: 'player-1', applicantName: 'Morgan Hayes', discord: 'mhayes#1204', applicationDate: '01 Dec 2026', status: 'Approved', reviewer: 'Jordan Blake', reviewDate: '02 Dec 2026', decision: 'Approved', notes: 'Good answers', answers: { characterName: 'Morgan', age: '24', experience: 'Experience', scenario: 'Scenario', agreement: 'Agreed' } };
-  const ban: DemoBan = { id: 'BAN-1', playerId: 'player-1', playerName: 'Morgan Hayes', discord: 'mhayes#1204', reason: 'Fail RP', type: 'Temporary', startDate: '03 Dec 2026', expiryDate: '10 Dec 2026', staffMember: 'Taylor Reed', status: 'Active' };
-  const unban: DemoUnbanRequest = { id: 'UNBAN-1', banId: 'BAN-1', playerId: 'player-1', applicant: 'Morgan Hayes', reason: 'Request review', submissionDate: '04 Dec 2026', status: 'Pending', reviewer: '—', reviewDate: '—', decisionNotes: '' };
-
-  it('combines application, ban, unban, and related audit data without duplicating audited reviews', () => {
-    const audit: DemoAuditEvent[] = [
-      { id: 'AUD-1', actorName: 'Jordan Blake', actorRole: 'Supervisor', actionType: 'Whitelist approved', targetType: 'Application', targetId: 'APP-1', description: 'Approved whitelist', timestamp: '2026-12-02T10:00:00Z', status: 'Success' },
-      { id: 'AUD-2', actorName: 'Supervisor', actorRole: 'Supervisor', actionType: 'Player information updated', targetType: 'Player', targetId: 'player-1', description: 'Updated player information', timestamp: '2026-12-03T10:00:00Z', status: 'Success' }
-    ];
-    const history = aggregatePlayerHistory(player, [application], [ban], [unban], audit);
-    expect(history.map(entry => entry.id)).toEqual(expect.arrayContaining(['APP-1-submitted', 'APP-1-reviewed', 'BAN-1', 'UNBAN-1-submitted', 'AUD-2']));
-    expect(history.filter(entry => entry.id === 'AUD-1')).toHaveLength(0);
-  });
-});
-
 // GET /players as the backend sends it.
 const apiPlayers = [
   { id: 'p1', username: 'owner', displayName: 'Owner One', role: 'Owner', accountStatus: 'active', whitelistStatus: 'approved', createdAt: '2026-11-01T10:00:00.000Z' },
@@ -58,6 +41,24 @@ const apiPlayers = [
   { id: 'p3', username: 'boss', displayName: 'Other Owner', role: 'Owner', accountStatus: 'banned', whitelistStatus: 'rejected' }
 ];
 const PLAYERS = `${API_URL}/players`;
+const HISTORY = (id: string) => `${API_URL}/players/${id}/history`;
+// GET /players/:id/history as the backend sends it.
+const apiHistory = {
+  applications: { items: [{ id: 'a1', status: 'approved', characterName: 'Alex Stone', createdAt: '2026-11-20T10:00:00.000Z', reviewedAt: '2026-11-21T10:00:00.000Z', reviewer: 'Owner One' }], total: 1, hasMore: false },
+  bans: { items: [
+    { id: 'b2', reason: 'Fail RP twice', type: 'temporary', status: 'active', startsAt: '2026-12-01T10:00:00.000Z', expiresAt: '2026-12-08T10:00:00.000Z', liftedAt: null },
+    { id: 'b1', reason: 'Cheating', type: 'permanent', status: 'lifted', startsAt: '2026-11-01T10:00:00.000Z', expiresAt: null, liftedAt: '2026-11-02T10:00:00.000Z' }
+  ], total: 2, hasMore: false },
+  audit: { items: [
+    { id: 'e2', action: 'ban.created', isSystem: false, actorName: 'Owner One', createdAt: '2026-12-01T10:00:00.000Z' },
+    { id: 'e1', action: 'ban.expired', isSystem: true, actorName: null, createdAt: '2026-11-15T10:00:00.000Z' }
+  ], total: 57, hasMore: true }
+};
+const otherHistory = {
+  applications: { items: [{ id: 'a9', status: 'rejected', characterName: 'Boss Character', createdAt: '2026-10-01T10:00:00.000Z', reviewedAt: null, reviewer: null }], total: 1, hasMore: false },
+  bans: { items: [], total: 0, hasMore: false },
+  audit: { items: [], total: 0, hasMore: false }
+};
 
 describe('PlayersPage', () => {
   let http: HttpTestingController;
@@ -126,6 +127,7 @@ describe('PlayersPage', () => {
     const fixture = create('Owner');
     const page = fixture.componentInstance;
     page.openPlayerDetails(find(page, 'p2'));
+    http.expectOne(HISTORY('p2')).flush({ success: true, history: apiHistory });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Change role (Owner only)');
     page.roleChoice.set('Moderator');
@@ -147,6 +149,7 @@ describe('PlayersPage', () => {
   it('shows the server message when the role change is refused', () => {
     const page = create('Owner').componentInstance;
     page.openPlayerDetails(find(page, 'p2'));
+    http.expectOne(HISTORY('p2')).flush({ success: true, history: apiHistory });
     page.roleChoice.set('Admin');
     page.changePlayerRole(find(page, 'p2'));
     lastModal().onConfirm!();
@@ -158,6 +161,7 @@ describe('PlayersPage', () => {
     const supervisor = create('Supervisor', 'p9');
     const page = supervisor.componentInstance;
     page.openPlayerDetails(find(page, 'p2'));
+    http.expectOne(HISTORY('p2')).flush({ success: true, history: apiHistory });
     supervisor.detectChanges();
     expect(supervisor.nativeElement.textContent).not.toContain('Change role (Owner only)');
     page.roleChoice.set('Moderator');
@@ -206,5 +210,189 @@ describe('PlayersPage', () => {
     fixture.detectChanges();
     expect(intro()).toBe('ابحث وراجع حسابات اللاعبين.');
     expect(fixture.nativeElement.querySelector('.players-toolbar').textContent).not.toMatch(/demo|local|sample|test login|تجريب|محلي/i);
+  });
+
+  describe('profile history', () => {
+    const text = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.textContent ?? '';
+    const section = (fixture: { nativeElement: HTMLElement }, name: string) => fixture.nativeElement.querySelector('.history-' + name)?.textContent ?? '';
+    const meta = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.querySelector('.application-meta')?.textContent ?? '';
+
+    it('asks GET /players/:id/history once with credentials when a profile opens', () => {
+      const fixture = create('Owner');
+      fixture.componentInstance.openPlayerDetails(find(fixture.componentInstance, 'p2'));
+      const request = http.expectOne(HISTORY('p2'));
+      expect(request.request.method).toBe('GET');
+      expect(request.request.withCredentials).toBe(true);
+      request.flush({ success: true, history: apiHistory });
+      fixture.detectChanges();
+      fixture.detectChanges();
+      http.expectNone(HISTORY('p2')); // no second request
+    });
+
+    it('shows the three sections, the counts and the current ban from the server answer', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      http.expectOne(HISTORY('p2')).flush({ success: true, history: apiHistory });
+      fixture.detectChanges();
+      expect(page.historyState()).toBe('loaded');
+      expect(section(fixture, 'applications')).toContain('Alex Stone');
+      expect(section(fixture, 'applications')).toContain('approved');
+      expect(section(fixture, 'applications')).toContain('Owner One');
+      expect(section(fixture, 'bans')).toContain('Fail RP twice');
+      expect(section(fixture, 'bans')).toContain('Cheating');
+      expect(section(fixture, 'audit')).toContain('ban.created');
+      expect(section(fixture, 'audit')).toContain('System');
+      expect(section(fixture, 'audit')).toContain('Showing the newest 2 / 57');
+      expect(fixture.nativeElement.querySelector('.history-current-ban').textContent).toContain('active · temporary · until 2026-12-08');
+      expect(fixture.nativeElement.querySelector('.history-count-bans strong').textContent).toBe('2');
+      expect(fixture.nativeElement.querySelector('.history-count-applications strong').textContent).toBe('1');
+      expect(fixture.nativeElement.querySelector('.history-count-audit strong').textContent).toBe('57');
+    });
+
+    it('shows server text as plain text, never as HTML', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      const reason = '<img src=x onerror="alert(1)">Bad';
+      http.expectOne(HISTORY('p2')).flush({ success: true, history: { ...apiHistory, bans: { items: [{ ...apiHistory.bans.items[0], reason }], total: 1, hasMore: false } } });
+      fixture.detectChanges();
+      expect(section(fixture, 'bans')).toContain(reason);
+      expect(fixture.nativeElement.querySelector('.history-bans img')).toBeNull();
+    });
+
+    it('shows "Loading history…" in place of the counts while the request runs', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      fixture.detectChanges();
+      expect(page.historyState()).toBe('loading');
+      expect(meta(fixture)).toContain('Loading history…');
+      expect(meta(fixture)).not.toContain('Recorded bans');
+      expect(fixture.nativeElement.querySelector('.player-history--server')).toBeNull();
+      http.expectOne(HISTORY('p2')).flush({ success: true, history: apiHistory });
+      fixture.detectChanges();
+      expect(meta(fixture)).not.toContain('Loading history…');
+    });
+
+    it('shows the error with a Retry button; Retry asks again; the role change keeps working', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      http.expectOne(HISTORY('p2')).flush({ success: false, message: 'Server error' }, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(page.historyState()).toBe('error');
+      expect(meta(fixture)).toContain('History could not be loaded.');
+      expect(text(fixture)).toContain('Change role (Owner only)');
+      expect(text(fixture)).toContain('Alex Morgan');
+      // The role change still works while the history is in error.
+      page.roleChoice.set('Moderator');
+      page.changePlayerRole(find(page, 'p2'));
+      expect(lastModal().confirmLabel).toBe('Change role');
+      // Retry asks the server again and shows the answer.
+      const retry = Array.from(fixture.nativeElement.querySelectorAll('.history-state button') as NodeListOf<HTMLButtonElement>).find(button => button.textContent === 'Retry')!;
+      retry.click();
+      fixture.detectChanges();
+      expect(meta(fixture)).toContain('Loading history…');
+      const again = http.expectOne(HISTORY('p2'));
+      expect(again.request.withCredentials).toBe(true);
+      again.flush({ success: true, history: apiHistory });
+      fixture.detectChanges();
+      expect(page.historyState()).toBe('loaded');
+      expect(section(fixture, 'bans')).toContain('Fail RP twice');
+    });
+
+    it('says "No applications", "No bans" and "No events" for empty sections', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      const empty = { items: [], total: 0, hasMore: false };
+      http.expectOne(HISTORY('p2')).flush({ success: true, history: { applications: empty, bans: empty, audit: empty } });
+      fixture.detectChanges();
+      expect(section(fixture, 'applications')).toContain('No applications');
+      expect(section(fixture, 'bans')).toContain('No bans');
+      expect(section(fixture, 'audit')).toContain('No events');
+      expect(fixture.nativeElement.querySelector('.history-current-ban').textContent).toContain('No bans');
+      expect(fixture.nativeElement.querySelector('.history-count-bans strong').textContent).toBe('0');
+    });
+
+    it('says "Not available for your role" for a section the server sent as null, in English and Arabic', () => {
+      const fixture = create('Moderator', 'p9');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      http.expectOne(HISTORY('p2')).flush({ success: true, history: { ...apiHistory, bans: null, audit: null } });
+      fixture.detectChanges();
+      expect(section(fixture, 'applications')).toContain('Alex Stone');
+      expect(section(fixture, 'bans')).toContain('Not available for your role');
+      expect(section(fixture, 'audit')).toContain('Not available for your role');
+      expect(fixture.nativeElement.querySelector('.history-current-ban').textContent).toContain('Not available for your role');
+      expect(fixture.nativeElement.querySelector('.history-count-audit strong').textContent).toBe('Not available for your role');
+      TestBed.inject(LanguageService).setLanguage('ar');
+      fixture.detectChanges();
+      expect(section(fixture, 'bans')).toContain('غير متاح لدورك');
+    });
+
+    it('shows the loading and error labels in Arabic', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      TestBed.inject(LanguageService).setLanguage('ar');
+      page.openPlayerDetails(find(page, 'p2'));
+      fixture.detectChanges();
+      expect(meta(fixture)).toContain('جارٍ تحميل السجل…');
+      http.expectOne(HISTORY('p2')).flush({}, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(meta(fixture)).toContain('تعذر تحميل السجل.');
+      expect(meta(fixture)).toContain('إعادة المحاولة');
+    });
+
+    it('cancels the first request when a second player is opened', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      page.openPlayerDetails(find(page, 'p3'));
+      const first = http.expectOne(HISTORY('p2'));
+      const second = http.expectOne(HISTORY('p3'));
+      expect(first.cancelled).toBe(true);
+      expect(second.cancelled).toBe(false);
+      second.flush({ success: true, history: otherHistory });
+    });
+
+    it('never shows player A\'s late answer on player B', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      const first = http.expectOne(HISTORY('p2'));
+      page.openPlayerDetails(find(page, 'p3'));
+      http.expectOne(HISTORY('p3')).flush({ success: true, history: otherHistory });
+      // A's answer arrives after B's: it was cancelled, so it cannot reach the page.
+      expect(() => first.flush({ success: true, history: apiHistory })).toThrow();
+      fixture.detectChanges();
+      expect(page.selectedPlayer()?.id).toBe('p3');
+      expect(section(fixture, 'applications')).toContain('Boss Character');
+      expect(text(fixture)).not.toContain('Alex Stone');
+      expect(text(fixture)).not.toContain('Fail RP twice');
+    });
+
+    it('ignores an answer for a player who is no longer the open profile, even if it was not cancelled', () => {
+      const fixture = create('Owner');
+      const page = fixture.componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      const request = http.expectOne(HISTORY('p2'));
+      page.selectedPlayer.set(find(page, 'p3')); // the open profile changes without a new history request
+      request.flush({ success: true, history: apiHistory });
+      fixture.detectChanges();
+      expect(page.history()).toBeNull();
+      expect(page.historyState()).toBe('loading');
+      expect(text(fixture)).not.toContain('Alex Stone');
+    });
+
+    it('cancels the request and clears the history when the profile closes', () => {
+      const page = create('Owner').componentInstance;
+      page.openPlayerDetails(find(page, 'p2'));
+      page.closePlayerDetails();
+      expect(http.expectOne(HISTORY('p2')).cancelled).toBe(true);
+      expect(page.history()).toBeNull();
+      expect(page.historyState()).toBe('idle');
+    });
   });
 });
