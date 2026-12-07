@@ -90,10 +90,6 @@ export class PortalPage {
   readonly isRealAdminPage = computed(() => isRealAdminPath(this.currentPath()));
   readonly activeRule = signal(0);
   readonly searchTerm = signal('');
-  readonly unbanSearch = signal('');
-  readonly unbanStatusFilter = signal<'all' | 'Pending' | 'Approved' | 'Rejected'>('all');
-  readonly selectedUnbanRequest = signal<DemoUnbanRequest | null>(null);
-  readonly banReviewReason = signal('');
   readonly submitting = signal(false);
   readonly ticketMode = signal<'player' | 'staff'>('player');
   readonly ticketSearch = signal('');
@@ -137,11 +133,6 @@ export class PortalPage {
 
   readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
 
-  readonly filteredUnbanRequests = computed(() => {
-    const query = this.unbanSearch().trim().toLowerCase();
-    const status = this.unbanStatusFilter();
-    return this.store.unbanRequests().filter(request => (!query || `${request.applicant} ${request.reason} ${request.id}`.toLowerCase().includes(query)) && (status === 'all' || request.status === status));
-  });
   readonly publishedNews = computed(() => this.store.getPublishedNews());
   readonly filteredTickets = computed(() => filterDemoTickets(this.store.getVisibleTickets(), this.ticketSearch(), this.ticketStatusFilter(), this.ticketCategoryFilter(), this.ticketPriorityFilter(), this.ticketAssignedFilter(), this.ticketSort()));
   readonly canViewFiveM = computed(() => this.fivem.canView());
@@ -320,8 +311,6 @@ export class PortalPage {
   }
 
   setSearch(value: string): void { this.searchTerm.set(value); }
-  setUnbanSearch(value: string): void { this.unbanSearch.set(value); }
-  setUnbanStatusFilter(value: string): void { this.unbanStatusFilter.set(value as 'all' | 'Pending' | 'Approved' | 'Rejected'); }
   setTicketSearch(value: string): void { this.ticketSearch.set(value); this.ticketPage.set(1); }
   setTicketStatusFilter(value: string): void { this.ticketStatusFilter.set(value as 'all' | DemoTicketStatus); this.ticketPage.set(1); }
   setTicketCategoryFilter(value: string): void { this.ticketCategoryFilter.set(value as 'all' | DemoTicketCategory); this.ticketPage.set(1); }
@@ -395,41 +384,8 @@ export class PortalPage {
       }
     } });
   }
-  openUnbanRequest(request: DemoUnbanRequest): void { this.selectedUnbanRequest.set(request); this.banReviewReason.set(request.decisionNotes); }
-  closeUnbanRequest(): void { this.selectedUnbanRequest.set(null); this.banReviewReason.set(''); }
-  setBanReviewReason(value: string): void { this.banReviewReason.set(value); }
-
-  requestUnbanDecision(request: DemoUnbanRequest, decision: 'Approved' | 'Rejected'): void {
-    if (!this.auth.canManageBans()) return;
-    const notes = this.banReviewReason().trim();
-    if (decision === 'Rejected' && !notes) {
-      this.modal.open({ title: 'Rejection reason required', message: 'Enter a reason in the review notes field before rejecting this unban request.', tone: 'warning' });
-      return;
-    }
-    this.modal.open({ title: `${decision} unban request`, message: `Confirm ${decision.toLowerCase()}ing ${request.applicant}'s unban request?`, tone: decision === 'Approved' ? 'success' : 'warning', confirmLabel: decision, onConfirm: () => this.commitUnbanDecision(request.id, decision, notes) });
-  }
-
-  private commitUnbanDecision(id: string, decision: 'Approved' | 'Rejected', notes: string): void {
-    if (!this.store.reviewUnbanRequest(id, decision, notes)) return;
-    this.selectedUnbanRequest.set(this.store.unbanRequests().find(request => request.id === id) ?? null);
-    this.modal.open({ title: `Unban request ${decision.toLowerCase()}`, message: 'The unban decision and ban history were saved locally.', tone: 'success' });
-  }
 
   toggleRule(index: number): void { this.activeRule.set(this.activeRule() === index ? -1 : index); }
-
-  editNews(id: string): void {
-    if (!this.store.updateNewsArticle(id, { description: 'Updated locally by an authorized staff member.' })) {
-      return this.demoAction('You do not have permission to manage news');
-    }
-    this.demoAction('News article updated');
-  }
-
-  deleteNews(id: string): void {
-    if (!this.store.deleteNewsArticle(id)) {
-      return this.demoAction('You do not have permission to manage news');
-    }
-    this.demoAction('News article deleted');
-  }
 
   demoAction(label: string): void {
     if (this.page() === 'announcements' && !this.auth.canManageNews() && ['Create new record', 'Edit record', 'Delete record'].includes(label)) return;
@@ -468,8 +424,4 @@ export class PortalPage {
     ['03', 'Street stories', 'Create character-driven stories and meaningful relationships.'],
     ['04', 'Community events', 'Take part in scheduled activities and server-wide experiences.']
   ];
-
-  get newsItems(): string[][] {
-    return this.publishedNews().map(article => [article.title, article.date, article.summary]);
-  }
 }

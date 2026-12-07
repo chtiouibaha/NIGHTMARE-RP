@@ -39,17 +39,6 @@
 .profile-meta {display:flex;justify-content:space-between;gap:10px;padding-top:14px;margin-top:14px;border-top:1px solid var(--color-border);font-size:11px;text-align:left}
 .profile-meta span {color:var(--color-text-muted)}
 .hub-main {display:grid;gap:20px}
-.unban-section {display:grid;gap:12px}
-.unban-toolbar {justify-content:flex-end}
-.unban-table {min-width:760px}
-.unban-detail {display:grid;gap:20px}
-.unban-detail__header {display:flex;justify-content:space-between;gap:18px}
-.unban-detail__header h2 {margin:8px 0 2px}
-.unban-detail__header p {margin:0;font-size:12px}
-.unban-meta {display:grid;grid-template-columns:repeat(4, 1fr);gap:12px}
-.unban-meta > div {display:flex;flex-direction:column;gap:5px;padding:14px;background:#0b0b0b;border:1px solid var(--color-border);border-radius:var(--radius-md)}
-.unban-meta span {color:var(--color-text-muted);font-size:10px}
-.unban-meta strong {font-size:12px;line-height:1.5}
 .id-cell {color:var(--color-accent);font-weight:800}
 .integration-grid {display:grid;grid-template-columns:repeat(3, 1fr);gap:18px}
 .integration-card h3 {margin:14px 0 10px;font-size:18px}
@@ -60,7 +49,7 @@
 :host-context([dir=rtl]) .page-hero h1 {letter-spacing:0}
 :host-context([dir=rtl]) .breadcrumbs {flex-direction:row-reverse}
 @media (max-width: 1000px) {.integration-grid {grid-template-columns:repeat(2, 1fr)}}
-@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .hub-grid {grid-template-columns:1fr} .tile-grid.three {grid-template-columns:1fr} .accordion-item p {padding-left:20px} .unban-meta {grid-template-columns:repeat(2, 1fr)}}
+@media (max-width: 760px) {.page-hero {padding:48px 24px} .page-content {width:calc(100% - 32px);padding:36px 0 64px} .intro-grid, .hub-grid {grid-template-columns:1fr} .tile-grid.three {grid-template-columns:1fr} .accordion-item p {padding-left:20px}}
 @media (max-width: 520px) {.integration-grid {grid-template-columns:1fr} .page-hero h1 {letter-spacing:-1px}}
 // Also in _portal-shared.scss. Kept here too so it still overrides the page rules above at this width (same order as before).
 @media (max-width: 520px) {.panel {padding:20px}}
