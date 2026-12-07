@@ -135,15 +135,11 @@ describe('DemoAuthService role access', () => {
     expect(auth.canManagePlayers()).toBe(false);
   });
 
-  it('keeps ticket access explicit for staff while allowing citizens to manage their own tickets', () => {
+  it('keeps the demo staff tickets page explicit for staff', () => {
     auth.login(auth.accounts.find(account => account.role === 'Owner')!);
     expect(auth.canAccessAdminPage('tickets')).toBe(true);
-    expect(auth.canAssignTickets()).toBe(true);
     auth.login(auth.accounts.find(account => account.role === 'Admin')!);
     expect(auth.canAccessAdminPage('tickets')).toBe(false);
-    auth.login(auth.accounts.find(account => account.role === 'Citizen')!);
-    expect(auth.canCreateOwnTickets()).toBe(true);
-    expect(auth.canReplyToOwnTickets()).toBe(true);
   });
 
   it('updates only the current display name and protects identity fields', () => {

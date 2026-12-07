@@ -1,19 +1,11 @@
-import { DemoTicket } from '../../core/data/demo-store';
-import { filterDemoFiveMPlayers, filterDemoFiveMResources, filterDemoTickets } from './portal-page';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { TranslocoService } from '@jsverse/transloco';
+import { of } from 'rxjs';
+import { PortalPage, filterDemoFiveMPlayers, filterDemoFiveMResources } from './portal-page';
 import { DemoFiveMOnlinePlayer, DemoFiveMResource } from '../../core/data/demo-fivem.service';
-
-describe('ticket filtering', () => {
-  const tickets: DemoTicket[] = [
-    { id: 'TKT-1', reference: '#000001', subject: 'Bug report', description: 'A long enough description for this test ticket.', category: 'Bug Report', priority: 'High', status: 'Open', creatorPlayerId: 'p1', creatorDisplayName: 'Morgan Hayes', createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-02T10:00:00Z', messages: [] },
-    { id: 'TKT-2', reference: '#000002', subject: 'General question', description: 'A long enough description for another test ticket.', category: 'General Support', priority: 'Normal', status: 'Closed', creatorPlayerId: 'p2', creatorDisplayName: 'Jamie Parker', createdAt: '2026-12-03T10:00:00Z', updatedAt: '2026-12-03T12:00:00Z', messages: [] }
-  ];
-
-  it('searches, filters, and sorts tickets', () => {
-    const sort = { key: 'updatedAt' as const, direction: 'desc' as const };
-    expect(filterDemoTickets(tickets, 'Morgan', 'all', 'all', 'all', 'all', sort).map(ticket => ticket.id)).toEqual(['TKT-1']);
-    expect(filterDemoTickets(tickets, '', 'Closed', 'all', 'all', 'all', sort).map(ticket => ticket.id)).toEqual(['TKT-2']);
-  });
-});
 
 describe('FiveM demo filtering', () => {
   const players: DemoFiveMOnlinePlayer[] = [
@@ -33,5 +25,42 @@ describe('FiveM demo filtering', () => {
   it('searches and filters resources by state', () => {
     expect(filterDemoFiveMResources(resources, 'events', 'all').map(resource => resource.name)).toEqual(['nightmare-events']);
     expect(filterDemoFiveMResources(resources, '', 'Started').map(resource => resource.name)).toEqual(['nightmare-core']);
+  });
+});
+
+// The page header of the two real ticket pages (T-d/T-e): real wording, and no "DEMO ADMIN AREA" pill.
+describe('PortalPage ticket pages header', () => {
+  const render = (page: string, path: string, ticketMode?: 'player' | 'staff') => {
+    const data = ticketMode ? { page, ticketMode } : { page };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: TranslocoService, useValue: { setActiveLang: () => undefined } },
+        { provide: ActivatedRoute, useValue: { data: of(data), snapshot: { data, url: path.split('/').filter(Boolean).map(segment => ({ path: segment })) } } }
+      ]
+    });
+    const fixture = TestBed.createComponent(PortalPage);
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('.page-hero') as HTMLElement;
+  };
+
+  beforeEach(() => localStorage.clear());
+
+  it('/tickets (player): no demo pill, the real header line', () => {
+    const hero = render('tickets', '/tickets', 'player');
+    expect(hero.querySelector('.demo-pill')).toBeNull();
+    expect(hero.textContent).toContain('Ask the staff for help and follow their answers.');
+    expect(hero.textContent).not.toMatch(/demo|local/i);
+  });
+
+  it('/admin/tickets (staff): no demo pill, the real header line', () => {
+    const hero = render('tickets', '/admin/tickets', 'staff');
+    expect(hero.querySelector('.demo-pill')).toBeNull();
+    expect(hero.textContent).toContain('Answer player support tickets.');
+    expect(hero.textContent).not.toMatch(/demo|local/i);
+  });
+
+  it('still shows the pill on a demo admin page (control)', () => {
+    expect(render('vehicles', '/admin/vehicles').querySelector('.demo-pill')).not.toBeNull();
   });
 });

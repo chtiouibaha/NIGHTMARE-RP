@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { DemoStore, DemoTicket, DemoTicketCategory, DemoTicketPriority, DemoTicketStatus } from '../../core/data/demo-store';
+import { DemoStore } from '../../core/data/demo-store';
 import { LanguageService } from '../../core/i18n/language.service';
 import { DemoAuthService, DemoRole, PERMISSION_ACTIONS, PERMISSION_MODULES, PermissionAction, PermissionModule } from '../../core/auth/demo-auth.service';
 import { DemoModalService } from '../../core/ui/demo-modal.service';
@@ -43,8 +43,6 @@ type PageKey =
 
 interface DemoRow { id: string; cells: string[]; status: string; }
 
-type TicketSortKey = 'createdAt' | 'updatedAt';
-
 export function filterDemoFiveMPlayers(players: DemoFiveMOnlinePlayer[], query: string, status: 'all' | DemoFiveMOnlinePlayer['status']): DemoFiveMOnlinePlayer[] {
   const normalized = query.trim().toLowerCase();
   return players.filter(player => (!normalized || `${player.id} ${player.name} ${player.characterName ?? ''} ${player.discord ?? ''}`.toLowerCase().includes(normalized)) && (status === 'all' || player.status === status));
@@ -53,14 +51,6 @@ export function filterDemoFiveMPlayers(players: DemoFiveMOnlinePlayer[], query: 
 export function filterDemoFiveMResources(resources: DemoFiveMResource[], query: string, state: 'all' | DemoFiveMResourceState): DemoFiveMResource[] {
   const normalized = query.trim().toLowerCase();
   return resources.filter(resource => (!normalized || `${resource.name} ${resource.category}`.toLowerCase().includes(normalized)) && (state === 'all' || resource.state === state));
-}
-
-export function filterDemoTickets(tickets: DemoTicket[], query: string, status: 'all' | DemoTicketStatus, category: 'all' | DemoTicketCategory, priority: 'all' | DemoTicketPriority, assigned: string, sort: { key: TicketSortKey; direction: 'asc' | 'desc' }): DemoTicket[] {
-  const normalized = query.trim().toLowerCase();
-  return tickets.filter(ticket => (!normalized || `${ticket.id} ${ticket.reference} ${ticket.subject} ${ticket.description} ${ticket.creatorDisplayName}`.toLowerCase().includes(normalized)) && (status === 'all' || ticket.status === status) && (category === 'all' || ticket.category === category) && (priority === 'all' || ticket.priority === priority) && (assigned === 'all' || (ticket.assignedStaffId ?? '') === assigned)).sort((left, right) => {
-    const result = left[sort.key].localeCompare(right[sort.key]);
-    return sort.direction === 'asc' ? result : -result;
-  });
 }
 
 @Component({
@@ -89,19 +79,6 @@ export class PortalPage {
   readonly activeRule = signal(0);
   readonly searchTerm = signal('');
   readonly ticketMode = signal<'player' | 'staff'>('player');
-  readonly ticketSearch = signal('');
-  readonly ticketStatusFilter = signal<'all' | DemoTicketStatus>('all');
-  readonly ticketCategoryFilter = signal<'all' | DemoTicketCategory>('all');
-  readonly ticketPriorityFilter = signal<'all' | DemoTicketPriority>('all');
-  readonly ticketAssignedFilter = signal('all');
-  readonly ticketSort = signal<{ key: TicketSortKey; direction: 'asc' | 'desc' }>({ key: 'updatedAt', direction: 'desc' });
-  readonly ticketPage = signal(1);
-  readonly ticketPageSize = 8;
-  readonly selectedTicket = signal<DemoTicket | null>(null);
-  readonly ticketComposerOpen = signal(false);
-  readonly ticketReply = signal('');
-  readonly ticketAssignee = signal('');
-  readonly ticketForm = this.fb.group({ subject: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]], category: ['General Support' as DemoTicketCategory, Validators.required], priority: ['Normal' as DemoTicketPriority, Validators.required], description: ['', [Validators.required, Validators.minLength(20), Validators.maxLength(4000)]] });
   readonly discordAccountStatus = computed(() => this.discord.accountStatus(this.auth.currentAccount()));
   readonly fivemPlayerSearch = signal('');
   readonly fivemPlayerStatus = signal<'all' | DemoFiveMOnlinePlayer['status']>('all');
@@ -128,9 +105,6 @@ export class PortalPage {
   // Real cart: only { slug, quantity } in the browser. PortalPage shows its count in the header.
   readonly cart = inject(CartService);
 
-  readonly canViewStaffTickets = computed(() => this.ticketMode() === 'staff' && this.auth.canViewStaffTickets());
-
-  readonly filteredTickets = computed(() => filterDemoTickets(this.store.getVisibleTickets(), this.ticketSearch(), this.ticketStatusFilter(), this.ticketCategoryFilter(), this.ticketPriorityFilter(), this.ticketAssignedFilter(), this.ticketSort()));
   readonly canViewFiveM = computed(() => this.fivem.canView());
   readonly filteredFiveMPlayers = computed(() => filterDemoFiveMPlayers(this.canViewFiveM() ? this.fivem.onlinePlayers : [], this.fivemPlayerSearch(), this.fivemPlayerStatus()));
   readonly pagedFiveMPlayers = computed(() => this.filteredFiveMPlayers().slice((this.fivemPlayerPage() - 1) * this.fivemPlayerPageSize, this.fivemPlayerPage() * this.fivemPlayerPageSize));
@@ -139,9 +113,6 @@ export class PortalPage {
   readonly filteredFiveMEvents = computed(() => { const query = this.fivemEventSearch().trim().toLowerCase(); return (this.canViewFiveM() ? this.fivem.events : []).filter(event => !query || `${event.type} ${event.description} ${event.id}`.toLowerCase().includes(query)); });
   readonly analyticsReport = computed(() => this.analytics.buildReport(this.analytics.getRange(this.analyticsRange())));
   readonly canViewAnalytics = computed(() => this.analytics.canView());
-  readonly pagedTickets = computed(() => { const start = (this.ticketPage() - 1) * this.ticketPageSize; return this.filteredTickets().slice(start, start + this.ticketPageSize); });
-  readonly ticketPageCount = computed(() => Math.max(1, Math.ceil(this.filteredTickets().length / this.ticketPageSize)));
-  readonly ticketStaffAccounts = computed(() => this.auth.accounts.filter(account => ['Owner', 'Admin', 'Supervisor', 'Moderator'].includes(account.role)));
   readonly unreadNotificationCount = computed(() => this.store.getVisibleNotifications().filter(notification => !notification.read).length);
   readonly notificationSearch = signal('');
   readonly notificationReadFilter = signal<'all' | 'unread' | 'read'>('all');
@@ -153,7 +124,6 @@ export class PortalPage {
     const category = this.notificationCategoryFilter();
     return this.store.getVisibleNotifications().filter(notification => (!query || `${notification.title} ${notification.message}`.toLowerCase().includes(query)) && (read === 'all' || (read === 'unread' ? !notification.read : notification.read)) && (category === 'all' || (notification.category ?? 'System') === category));
   });
-  ticketCount(status: DemoTicketStatus | 'all'): number { return status === 'all' ? this.store.getVisibleTickets().length : this.store.getVisibleTickets().filter(ticket => ticket.status === status).length; }
 
   setNotificationSearch(value: string): void { this.notificationSearch.set(value); }
   setNotificationReadFilter(value: 'all' | 'unread' | 'read'): void { this.notificationReadFilter.set(value); }
@@ -307,46 +277,6 @@ export class PortalPage {
   }
 
   setSearch(value: string): void { this.searchTerm.set(value); }
-  setTicketSearch(value: string): void { this.ticketSearch.set(value); this.ticketPage.set(1); }
-  setTicketStatusFilter(value: string): void { this.ticketStatusFilter.set(value as 'all' | DemoTicketStatus); this.ticketPage.set(1); }
-  setTicketCategoryFilter(value: string): void { this.ticketCategoryFilter.set(value as 'all' | DemoTicketCategory); this.ticketPage.set(1); }
-  setTicketPriorityFilter(value: string): void { this.ticketPriorityFilter.set(value as 'all' | DemoTicketPriority); this.ticketPage.set(1); }
-  setTicketAssignedFilter(value: string): void { this.ticketAssignedFilter.set(value); this.ticketPage.set(1); }
-  setTicketSort(key: TicketSortKey): void { const current = this.ticketSort(); this.ticketSort.set({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }); }
-  setTicketPage(page: number): void { this.ticketPage.set(Math.min(Math.max(page, 1), this.ticketPageCount())); }
-  openNewTicket(): void { if (!this.auth.canCreateOwnTickets()) return; this.ticketForm.reset({ subject: '', category: 'General Support', priority: 'Normal', description: '' }); this.ticketComposerOpen.set(true); }
-  closeNewTicket(): void { this.ticketComposerOpen.set(false); }
-  openTicketDetails(ticket: DemoTicket): void { this.selectedTicket.set(this.store.getTicket(ticket.id)); this.ticketReply.set(''); this.ticketAssignee.set(ticket.assignedStaffId ?? ''); }
-  closeTicketDetails(): void { this.selectedTicket.set(null); this.ticketReply.set(''); }
-  saveTicket(): void {
-    this.ticketForm.markAllAsTouched();
-    if (this.ticketForm.invalid || !this.auth.canCreateOwnTickets()) return;
-    const value = this.ticketForm.getRawValue();
-    const ticket = this.store.createTicket({ subject: value.subject ?? '', category: value.category as DemoTicketCategory, priority: value.priority as DemoTicketPriority, description: value.description ?? '' });
-    if (ticket) { this.ticketForm.reset({ subject: '', category: 'General Support', priority: 'Normal', description: '' }); this.ticketComposerOpen.set(false); this.openTicketDetails(ticket); this.modal.open({ title: 'Ticket created', message: `Your support ticket ${ticket.reference} was saved locally.`, tone: 'success' }); }
-  }
-  setTicketReply(value: string): void { this.ticketReply.set(value); }
-  replyToTicket(ticket: DemoTicket): void {
-    if (!this.store.addTicketMessage(ticket.id, this.ticketReply())) return;
-    this.selectedTicket.set(this.store.getTicket(ticket.id));
-    this.ticketReply.set('');
-  }
-  requestCloseTicket(ticket: DemoTicket): void {
-    if (!this.auth.canCloseTickets()) return;
-    this.modal.open({ title: 'Close ticket', message: `Close ${ticket.reference}? The conversation history will be preserved.`, tone: 'warning', confirmLabel: 'Close ticket', onConfirm: () => { if (this.store.closeTicket(ticket.id)) this.selectedTicket.set(this.store.getTicket(ticket.id)); } });
-  }
-  requestTicketStatus(ticket: DemoTicket, status: DemoTicketStatus): void {
-    if (!this.auth.canChangeTicketStatus()) return;
-    this.modal.open({ title: 'Change ticket status', message: `Change ${ticket.reference} to ${status}?`, tone: 'warning', confirmLabel: 'Change status', onConfirm: () => { if (this.store.updateTicketStatus(ticket.id, status)) this.selectedTicket.set(this.store.getTicket(ticket.id)); } });
-  }
-  requestTicketAssignment(ticket: DemoTicket): void {
-    if (!this.auth.canAssignTickets() || !this.ticketAssignee()) return;
-    const staff = this.ticketStaffAccounts().find(account => account.id === this.ticketAssignee());
-    if (!staff) return;
-    this.modal.open({ title: 'Assign ticket', message: `Assign ${ticket.reference} to ${staff.name}?`, tone: 'warning', confirmLabel: 'Assign ticket', onConfirm: () => { if (this.store.assignTicket(ticket.id, staff.id)) this.selectedTicket.set(this.store.getTicket(ticket.id)); } });
-  }
-  setTicketAssignee(value: string): void { this.ticketAssignee.set(value); }
-  openTicketNotification(notification: { id: string; ticketId?: string }): void { this.store.markNotificationRead(notification.id); if (!notification.ticketId) return; const ticket = this.store.getTicket(notification.ticketId); if (ticket) this.openTicketDetails(ticket); }
   roleDescription(role: DemoRole): string {
     return ({ Owner: 'Full control of the local administration preview.', Admin: 'Administrative access without permission-management changes.', Supervisor: 'Operational moderation and community communication access.', Moderator: 'Player and moderation review access.', 'Whitelisted Citizen': 'A whitelisted citizen account without administration access.', Citizen: 'A standard citizen account without administration access.' } satisfies Record<DemoRole, string>)[role];
   }
@@ -393,6 +323,7 @@ export class PortalPage {
   }
 
   get isAdmin(): boolean {
+    if (this.page() === 'tickets') return this.ticketMode() === 'staff'; // /admin/tickets only, never the player's /tickets
     return ['admin','players','applications','bans','roles','shop-admin','vehicles','businesses','houses','announcements','audit','tickets','fivem','analytics','integrations'].includes(this.page());
   }
 
@@ -407,7 +338,6 @@ export class PortalPage {
       houses: ['Property', 'Type', 'Owner'],
       announcements: ['Announcement', 'Audience', 'Date'],
       audit: ['Actor', 'Action', 'Timestamp']
-      ,tickets: ['Reference', 'Subject', 'Creator', 'Updated']
     };
     return map[this.page()] ?? [];
   }

@@ -149,50 +149,6 @@ describe('DemoStore whitelist applications', () => {
     expect(store.players().find(player => player.id === 'owner-01')?.name).toBe('Nightmare Owner');
   });
 
-  it('creates persistent owned tickets, prevents duplicate submissions, and isolates players', () => {
-    const auth = TestBed.inject(DemoAuthService);
-    const store = TestBed.inject(DemoStore);
-    auth.login(auth.accounts.find(account => account.id === 'applicant-01')!);
-    const input = { subject: 'Cannot connect', category: 'Technical Support' as const, priority: 'Normal' as const, description: 'The local demo connection does not load after login.' };
-    const first = store.createTicket(input)!;
-    const duplicate = store.createTicket(input)!;
-    expect(duplicate.id).toBe(first.id);
-    expect(store.tickets().filter(ticket => ticket.id === first.id)).toHaveLength(1);
-    expect(JSON.parse(localStorage.getItem('nightmare-rp.local-demo-tickets')!).some((ticket: { id: string }) => ticket.id === first.id)).toBe(true);
-    auth.login(auth.accounts.find(account => account.id === 'applicant-02')!);
-    expect(store.getTicket(first.id)).toBeNull();
-  });
-
-  it('supports replies, staff management, audit events, notifications, and closed-ticket restrictions', () => {
-    const auth = TestBed.inject(DemoAuthService);
-    const store = TestBed.inject(DemoStore);
-    auth.login(auth.accounts.find(account => account.id === 'applicant-01')!);
-    const ticket = store.createTicket({ subject: 'Need help', category: 'General Support', priority: 'High', description: 'I need help with a local demo support request.' })!;
-    expect(store.addTicketMessage(ticket.id, 'Here is an additional player reply.')).toBe(true);
-    auth.login(auth.accounts.find(account => account.role === 'Owner')!);
-    expect(store.getTicket(ticket.id)?.messages.length).toBe(2);
-    expect(store.addTicketMessage(ticket.id, 'Staff reply with guidance.')).toBe(true);
-    expect(store.assignTicket(ticket.id, 'owner-01')).toBe(true);
-    expect(store.updateTicketStatus(ticket.id, 'Closed')).toBe(true);
-    expect(store.addTicketMessage(ticket.id, 'This reply must be rejected after closing.')).toBe(false);
-    expect(store.auditEvents().some(event => event.targetType === 'Ticket' && event.targetId === ticket.id && event.actionType === 'Ticket closed')).toBe(true);
-    expect(store.getVisibleNotifications().some(notification => notification.ticketId === ticket.id)).toBe(true);
-    const notification = store.getVisibleNotifications()[0];
-    expect(store.markNotificationRead(notification.id)).toBe(true);
-    expect(store.getVisibleNotifications().find(item => item.id === notification.id)?.read).toBe(true);
-  });
-
-  it('rejects invalid ticket input and unauthorized staff actions', () => {
-    const auth = TestBed.inject(DemoAuthService);
-    const store = TestBed.inject(DemoStore);
-    auth.login(auth.accounts.find(account => account.id === 'applicant-01')!);
-    expect(store.createTicket({ subject: 'No', category: 'Other', priority: 'Normal', description: 'Too short' })).toBeNull();
-    const ticket = store.createTicket({ subject: 'Valid subject', category: 'Other', priority: 'Normal', description: 'This description is long enough to pass validation.' })!;
-    auth.login(auth.accounts.find(account => account.role === 'Admin')!);
-    expect(store.updateTicketStatus(ticket.id, 'Closed')).toBe(false);
-    expect(store.assignTicket(ticket.id, 'admin-01')).toBe(false);
-    expect(store.auditEvents().some(event => event.targetId === ticket.id && event.status === 'Failure')).toBe(false);
-  });
 });
 
 describe('DemoStore user preferences', () => {

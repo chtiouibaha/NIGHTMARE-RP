@@ -105,14 +105,6 @@ export class DemoAuthService {
     return !!account && !!this.token() && this.hasPermission('Players', 'Edit', account.role);
   }
 
-  canViewOwnTickets(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.hasPermission('Tickets', 'View', account.role); }
-  canCreateOwnTickets(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.hasPermission('Tickets', 'Create', account.role); }
-  canReplyToOwnTickets(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.hasPermission('Tickets', 'Reply', account.role); }
-  canViewStaffTickets(account = this.currentAccount()): boolean { return this.canAccessAdminPage('tickets', account); }
-  canReplyToStaffTickets(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.canViewStaffTickets(account) && this.hasPermission('Tickets', 'Reply', account.role); }
-  canAssignTickets(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.canViewStaffTickets(account) && this.hasPermission('Tickets', 'Assign', account.role); }
-  canChangeTicketStatus(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.canViewStaffTickets(account) && this.hasPermission('Tickets', 'Change Status', account.role); }
-  canCloseTickets(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.hasPermission('Tickets', 'Close', account.role); }
   canViewOwnOrders(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.hasPermission('Orders', 'View', account.role); }
   canCreateOrders(account = this.currentAccount()): boolean { return !!account && !!this.token() && this.hasPermission('Orders', 'Create', account.role); }
   canViewStaffOrders(account = this.currentAccount()): boolean { return this.canAccessAdminPage('orders', account); }

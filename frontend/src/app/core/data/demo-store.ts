@@ -317,83 +317,6 @@ export class DemoStore {
     return this.auditEvents().filter(event => this.auth.canViewAuditTarget(event.targetType));
   }
 
-  getVisibleTickets(): DemoTicket[] {
-    const account = this.auth.currentAccount();
-    if (!account || !this.auth.token() || !this.auth.canViewOwnTickets(account)) return [];
-    return this.auth.canViewStaffTickets(account) ? this.tickets() : this.tickets().filter(ticket => ticket.creatorPlayerId === account.id);
-  }
-
-  getTicket(id: string): DemoTicket | null { return this.getVisibleTickets().find(ticket => ticket.id === id) ?? null; }
-
-  createTicket(input: Pick<DemoTicket, 'subject' | 'description' | 'category' | 'priority'>): DemoTicket | null {
-    const account = this.auth.currentAccount();
-    if (!account || !this.auth.canCreateOwnTickets(account) || !this.isValidTicketInput(input)) return null;
-    const duplicate = this.tickets().find(ticket => ticket.creatorPlayerId === account.id && ticket.subject === input.subject.trim() && ticket.description === input.description.trim() && Date.now() - Date.parse(ticket.createdAt) < 5000);
-    if (duplicate) return duplicate;
-    const now = new Date().toISOString();
-    const ticketId = this.uniqueId('TKT');
-    const ticket: DemoTicket = { id: ticketId, reference: `#${ticketId.slice(-6)}`, subject: input.subject.trim(), description: input.description.trim(), category: input.category, priority: input.priority, status: 'Open', creatorPlayerId: account.id, creatorDisplayName: account.name, createdAt: now, updatedAt: now, messages: [{ id: this.uniqueId('MSG'), senderId: account.id, senderName: account.name, senderRole: account.role, senderType: 'Player', body: input.description.trim(), createdAt: now }] };
-    this.tickets.update(items => [ticket, ...items]);
-    this.saveTickets();
-    for (const staff of this.auth.accounts.filter(candidate => this.auth.canViewStaffTickets(candidate))) this.addNotification({ recipientAccountId: staff.id, ticketId: ticket.id, category: 'Support Tickets', type: 'Ticket created', title: 'New support ticket', message: `${account.name} opened ${ticket.reference}.`, sourceId: ticket.id });
-    this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: 'Ticket created', targetType: 'Ticket', targetId: ticket.id, description: `Created support ticket ${ticket.reference} (${ticket.category})`, newValues: { category: ticket.category, priority: ticket.priority }, status: 'Success' });
-    return ticket;
-  }
-
-  addTicketMessage(ticketId: string, body: string): boolean {
-    const account = this.auth.currentAccount();
-    const ticket = this.getTicket(ticketId);
-    const messageBody = body.trim();
-    if (!account || !ticket || !messageBody || messageBody.length > 4000 || ticket.status === 'Closed') return false;
-    const isOwner = ticket.creatorPlayerId === account.id;
-    const allowed = isOwner ? this.auth.canReplyToOwnTickets(account) : this.auth.canReplyToStaffTickets(account);
-    if (!allowed) return false;
-    const now = new Date().toISOString();
-    const message: DemoTicketMessage = { id: this.uniqueId('MSG'), senderId: account.id, senderName: account.name, senderRole: account.role, senderType: isOwner ? 'Player' : 'Staff', body: messageBody, createdAt: now };
-    this.tickets.update(items => items.map(item => item.id === ticketId ? { ...item, updatedAt: now, status: isOwner ? 'Waiting for Staff' : 'Waiting for Player', messages: [...item.messages, message] } : item));
-    this.saveTickets();
-    if (message.senderType === 'Staff') {
-      this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: 'Ticket reply added', targetType: 'Ticket', targetId: ticket.id, description: `Added a staff reply to ${ticket.reference}`, status: 'Success' });
-      this.addNotification({ recipientAccountId: ticket.creatorPlayerId, ticketId, category: 'Support Tickets', type: 'Ticket reply', title: 'Ticket reply received', message: `Staff replied to ${ticket.reference}.`, sourceId: message.id });
-    } else {
-      for (const staff of this.auth.accounts.filter(candidate => this.auth.canViewStaffTickets(candidate))) this.addNotification({ recipientAccountId: staff.id, ticketId, category: 'Support Tickets', type: 'Ticket reply', title: 'Ticket reply received', message: `${account.name} replied to ${ticket.reference}.`, sourceId: message.id });
-    }
-    return true;
-  }
-
-  updateTicketStatus(ticketId: string, status: DemoTicketStatus): boolean {
-    const account = this.auth.currentAccount();
-    const ticket = this.getTicket(ticketId);
-    if (!account || !ticket || !this.auth.canChangeTicketStatus(account) || !['Open', 'In Progress', 'Waiting for Player', 'Waiting for Staff', 'Closed'].includes(status) || ticket.status === status) return false;
-    const now = new Date().toISOString();
-    this.tickets.update(items => items.map(item => item.id === ticketId ? { ...item, status, updatedAt: now, closedAt: status === 'Closed' ? now : undefined } : item));
-    this.saveTickets();
-    this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: status === 'Closed' ? 'Ticket closed' : 'Ticket status changed', targetType: 'Ticket', targetId: ticket.id, description: `${status === 'Closed' ? 'Closed' : 'Changed status of'} ${ticket.reference}`, previousValues: { status: ticket.status }, newValues: { status }, status: 'Success' });
-    this.addNotification({ recipientAccountId: ticket.creatorPlayerId, ticketId, category: 'Support Tickets', type: 'Ticket status', title: 'Ticket status changed', message: `${ticket.reference} is now ${status}.`, sourceId: `${ticket.id}:${now}` });
-    return true;
-  }
-
-  assignTicket(ticketId: string, staffId: string): boolean {
-    const account = this.auth.currentAccount();
-    const ticket = this.getTicket(ticketId);
-    const staff = this.auth.accounts.find(candidate => candidate.id === staffId && ['Owner', 'Admin', 'Supervisor', 'Moderator'].includes(candidate.role));
-    if (!account || !ticket || !staff || !this.auth.canAssignTickets(account)) return false;
-    this.tickets.update(items => items.map(item => item.id === ticketId ? { ...item, assignedStaffId: staff.id, assignedStaffName: staff.name, updatedAt: new Date().toISOString() } : item));
-    this.saveTickets();
-    this.recordAudit({ actorName: account.name, actorRole: account.role, actionType: ticket.assignedStaffId ? 'Ticket reassigned' : 'Ticket assigned', targetType: 'Ticket', targetId: ticket.id, description: `Assigned ${ticket.reference} to ${staff.name}`, previousValues: { assignedStaffId: ticket.assignedStaffId ?? null }, newValues: { assignedStaffId: staff.id }, status: 'Success' });
-    this.addNotification({ recipientAccountId: staff.id, ticketId, category: 'Support Tickets', type: 'Ticket assignment', title: 'Ticket assigned', message: `${ticket.reference} was assigned to you.`, sourceId: `${ticket.id}:${staff.id}` });
-    return true;
-  }
-
-  closeTicket(ticketId: string): boolean {
-    const account = this.auth.currentAccount();
-    const ticket = this.getTicket(ticketId);
-    if (!account || !ticket || ticket.status === 'Closed') return false;
-    const isOwner = ticket.creatorPlayerId === account.id;
-    if (!(isOwner ? this.auth.canCloseTickets(account) : this.auth.canChangeTicketStatus(account))) return false;
-    return isOwner ? this.closeOwnTicket(ticket) : this.updateTicketStatus(ticketId, 'Closed');
-  }
-
   getVisibleNotifications(): DemoNotification[] {
     const account = this.auth.currentAccount();
     return account ? this.notifications().filter(notification => notification.recipientAccountId === account.id).sort((left, right) => right.createdAt.localeCompare(left.createdAt)) : [];
@@ -446,17 +369,6 @@ export class DemoStore {
     return true;
   }
 
-  private closeOwnTicket(ticket: DemoTicket): boolean {
-    const now = new Date().toISOString();
-    this.tickets.update(items => items.map(item => item.id === ticket.id ? { ...item, status: 'Closed', closedAt: now, updatedAt: now } : item));
-    this.saveTickets();
-    return true;
-  }
-
-  private isValidTicketInput(input: Pick<DemoTicket, 'subject' | 'description' | 'category' | 'priority'>): boolean {
-    return typeof input.subject === 'string' && input.subject.trim().length >= 3 && input.subject.trim().length <= 120 && typeof input.description === 'string' && input.description.trim().length >= 20 && input.description.trim().length <= 4000 && ['General Support', 'Player Report', 'Bug Report', 'Ban Appeal', 'Technical Support', 'Other'].includes(input.category) && ['Low', 'Normal', 'High', 'Urgent'].includes(input.priority);
-  }
-
   private uniqueId(prefix: string): string { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; }
 
   private addNotification(input: Omit<DemoNotification, 'id' | 'createdAt' | 'read'> & { sourceId: string }): void {
@@ -483,7 +395,6 @@ export class DemoStore {
     return 'System';
   }
 
-  private saveTickets(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.ticketStorageKey, JSON.stringify(this.tickets())); }
   private saveNotifications(): void { if (typeof localStorage !== 'undefined') localStorage.setItem(this.notificationStorageKey, JSON.stringify(this.notifications())); }
 
   private restoreTickets(): DemoTicket[] { return this.restoreList(this.ticketStorageKey, []); }

@@ -29,8 +29,9 @@ describe('DemoAnalyticsService', () => {
     const service = TestBed.inject(DemoAnalyticsService);
     const store = TestBed.inject(DemoStore);
     auth.login(auth.accounts.find(account => account.role === 'Owner')!);
-    const ticket = store.createTicket({ subject: 'Analytics ticket', category: 'Bug Report', priority: 'Urgent', description: 'This ticket exists only to test analytics calculations.' });
-    expect(ticket).not.toBeNull();
+    const now = new Date().toISOString();
+    store.tickets.set([{ id: 'TKT-ANALYTICS', reference: '#ANALYT', subject: 'Analytics ticket', description: 'This ticket exists only to test analytics calculations.', category: 'Bug Report', priority: 'Urgent', status: 'Open', creatorPlayerId: 'owner-01', creatorDisplayName: 'Owner', createdAt: now, updatedAt: now, messages: [] }]);
+    store.recordAudit({ actorName: 'Owner', actorRole: 'Owner', actionType: 'Ticket created', targetType: 'Ticket', targetId: 'TKT-ANALYTICS', description: 'Created support ticket #ANALYT.', status: 'Success' });
     const all = service.buildReport(service.getRange('all', new Date()));
     expect(all.tickets.categories.some(item => item.label === 'Bug Report' && item.value === 1)).toBe(true);
     expect(all.staff.byAction.some(item => item.label === 'Ticket created')).toBe(true);
